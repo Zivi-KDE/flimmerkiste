@@ -41,6 +41,11 @@ deinen Fortschritt. Richte den Schlüssel deshalb am besten vor der ersten Insta
 
 4. `flimmerkiste.jks` und die Passwörter sicher aufbewahren, aber nie ins Repo legen. Die Datei `flimmerkiste.base64` löschen.
 
+### Gerätetest
+
+Der Gerätetest bedient die App auf einem Emulator bei GitHub. Er läuft nur auf Knopfdruck unter **Actions → Gerätetest → Run
+workflow**, dauert etwa 10 bis 15 Minuten und benutzt selbst erzeugte Testvideos.
+
 ## APK aufs Handy bringen
 
 1. Das APK per USB-Kabel, Cloud oder Nachricht an dich selbst aufs Handy kopieren.

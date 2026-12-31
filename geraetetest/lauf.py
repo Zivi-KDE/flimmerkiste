@@ -1,0 +1,113 @@
+"""Bedient die App auf dem Emulator wie ein Nutzer, prüft das Ergebnis und macht Bildschirmfotos."""
+import base64, os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+PAKET = "de.zivi.flimmerkiste"
+os.makedirs("bilder", exist_ok=True)
+fehler = []
+
+def adb(*a, roh=False):
+    p = subprocess.run(["adb", *a], capture_output=True, timeout=90)
+    return p.stdout if roh else p.stdout.decode(errors="replace")
+
+def knoten():
+    for _ in range(4):
+        adb("shell", "rm", "-f", "/sdcard/u.xml"); adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        x = adb("shell", "cat", "/sdcard/u.xml")
+        if "<hierarchy" in x:
+            try: return [n.attrib for n in ET.fromstring(x[x.index("<?xml"):]).iter("node")]
+            except ET.ParseError: pass
+        time.sleep(1)
+    return []
+
+def finde(muster, ks=None):
+    r = re.compile(muster, re.I)
+    for k in (ks if ks is not None else knoten()):
+        if r.search(k.get("text", "")) or r.search(k.get("content-desc", "")): return k
+
+def mitte(k):
+    a, b, c, d = map(int, re.findall(r"\d+", k["bounds"])); return (a + c) // 2, (b + d) // 2
+
+def tippe(muster, warten=15, pflicht=True):
+    ende = time.time() + warten
+    while time.time() < ende:
+        if k := finde(muster):
+            x, y = mitte(k); adb("shell", "input", "tap", str(x), str(y)); time.sleep(2); return True
+        time.sleep(1)
+    if pflicht: pruefe(f"Knopf gefunden: {muster}", False)
+    return False
+
+def bild(name):
+    open(f"bilder/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", roh=True))
+
+def pruefe(was, ok):
+    print(("OK      " if ok else "FEHLER  ") + was, flush=True)
+    if not ok: fehler.append(was); print("   sichtbar:", [k.get("text") or k.get("content-desc") for k in knoten() if k.get("text") or k.get("content-desc")][:40], flush=True)
+
+def warte(muster, sek=20):
+    ende = time.time() + sek
+    while time.time() < ende:
+        if finde(muster): return True
+        time.sleep(1)
+    return False
+
+def start(): adb("shell", "am", "start", "-W", "-n", f"{PAKET}/.MainActivity"); time.sleep(4)
+def laeuft(): return "state=PLAYING" in adb("shell", "dumpsys", "media_session") or "state:started" in adb("shell", "dumpsys", "audio")
+
+adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
+adb("logcat", "-c"); start()
+pruefe("Willkommen erscheint", warte("Willkommen")); bild("01-willkommen")
+tippe("Ordner auswählen"); bild("02-auswahl")
+if not finde("^Movies$"):
+    tippe("Show roots", 5, False); tippe("sdk_gphone|Android SDK|Internal", 5, False)
+tippe("^Movies$"); tippe("^Flimmer$")
+tippe("Use this folder"); tippe("^Allow$")
+pruefe("Ordner übernommen", warte("Flimmer")); bild("03-gewaehlt")
+tippe("Los geht")
+pruefe("Startseite mit Reihen", warte("Zuletzt hinzugef", 40)); time.sleep(2); bild("04-start")
+tippe("^Filme$"); time.sleep(1); bild("05-filme")
+ks = knoten()
+pruefe("Film mit Jahr erkannt", bool(finde("Nebelturm", ks)))
+pruefe("Jahreszahl im Titel bleibt", bool(finde("2071.*Mondfahrt", ks)))
+pruefe("Zusätze entfernt", not finde("GRUPPE|1080p|BluRay", ks))
+tippe("^Serien$"); pruefe("Serie erkannt", warte("Hafenlichter")); bild("06-serien")
+tippe("Hafenlichter"); pruefe("Folgenliste", warte("Ankunft|Folge 1")); pruefe("Staffelauswahl", bool(finde("Staffel 1"))); bild("07-serie")
+adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
+tippe("^Filme$"); tippe("Nebelturm"); bild("08-film")
+tippe("^Abspielen$"); time.sleep(7); bild("09-player")
+pruefe("Ton läuft im Player", laeuft())
+adb("shell", "input", "tap", "800", "220"); time.sleep(1); bild("10-bedienung")
+if tippe("Tonspur und Untertitel", 6, False) or (adb("shell", "input", "tap", "800", "220") is not None and tippe("Tonspur und Untertitel", 8)):
+    ks = knoten(); bild("11-spuren")
+    pruefe("Beide Tonspuren", bool(finde("Deutsch", ks)) and bool(finde("Englisch|English", ks)))
+    # Der zweite Eintrag "Deutsch" ist der Untertitel.
+    unten = [k for k in ks if re.search("^Deutsch", k.get("text", ""))]
+    if unten:
+        x, y = mitte(unten[-1]); adb("shell", "input", "tap", str(x), str(y)); time.sleep(1)
+    tippe("^Schließen$", 4, False); time.sleep(3); bild("11b-untertitel")
+time.sleep(14); adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+if finde("Von vorn") is None and finde("Weiterschauen") is None: adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
+pruefe("Detailseite kennt den Fortschritt", warte("Weiterschauen|Von vorn", 8)); bild("12-fortschritt")
+adb("shell", "am", "force-stop", PAKET); start()
+pruefe("Weiterschauen übersteht Neustart", warte("Nebelturm weiterschauen", 15)); bild("13-neustart")
+tippe("^Serien$"); tippe("Hafenlichter"); tippe("^Abspielen$|Abspielen")
+time.sleep(18); ok = False
+for _ in range(20):
+    k = finde("Jetzt abspielen|Nächste Folge in|S1 F2")
+    if k: ok = True; bild("14-naechste"); break
+    time.sleep(1)
+pruefe("Nächste Folge wird angeboten", ok)
+time.sleep(14); bild("15-folge2"); pruefe("Nächste Folge spielt", laeuft())
+adb("shell", "am", "force-stop", PAKET); start()
+pruefe("Serie steht bei Weiterschauen", warte("Hafenlichter weiterschauen", 15)); bild("16-start2")
+tippe("^Filme$"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
+adb("shell", "am", "force-stop", PAKET); start()
+tippe("^Suche$"); tippe("Titel suchen", 6, False); adb("shell", "input", "text", "mond"); time.sleep(2)
+pruefe("Suche findet", bool(finde("Mondfahrt"))); bild("18-suche"); adb("shell", "input", "keyevent", "BACK")
+adb("shell", "am", "force-stop", PAKET); start(); tippe("Einstellungen"); pruefe("Einstellungen mit TMDB-Hinweis", warte("Wiedergabe", 8)); bild("19-einstellungen")
+adb("shell", "rm", "/sdcard/Movies/Flimmer/Filme/Kaputte*"); tippe("neu einlesen", 8, False); time.sleep(4)
+adb("shell", "input", "keyevent", "BACK"); time.sleep(1); tippe("^Filme$"); pruefe("Gelöschte Datei verschwindet", not finde("Kaputte"))
+log = adb("logcat", "-d", "-b", "crash"); pruefe("Kein Absturz", PAKET not in log); print(log[-3500:] if PAKET in log else "")
+for n in sorted(os.listdir("bilder")):
+    subprocess.run(["convert", f"bilder/{n}", "-resize", "900x900>", "-quality", "60", f"/tmp/{n}.jpg"])
+    if os.path.exists(f"/tmp/{n}.jpg"): print(f"@@BILD {n} {base64.b64encode(open(f'/tmp/{n}.jpg','rb').read()).decode()}")
+print(f"ERGEBNIS: {len(fehler)} Fehler", fehler)
+sys.exit(bool(fehler))
