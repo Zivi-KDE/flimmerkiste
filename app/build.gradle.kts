@@ -12,7 +12,12 @@ val keystorePath = environment("KEYSTORE_FILE")
 
 android {
     namespace = "de.zivi.flimmerkiste"
-    compileSdk = 37
+    // Compose und Coil verlangen die Zwischenversion 37.1.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "de.zivi.flimmerkiste"

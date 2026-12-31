@@ -11,6 +11,9 @@ Private Android-App, die Filme und Serien vom Handy oder der SD-Karte zeigt und 
 - AGP 9 bringt Kotlin mit. `org.jetbrains.kotlin.android` nicht anwenden. Die Kotlin-Version wird in der obersten
   `build.gradle.kts` über den Classpath angehoben und muss zum Compose- und Serialisierungs-Plugin passen.
 
+Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`) läuft nur auf Knopfdruck unter Actions, dauert
+etwa 10 bis 15 Minuten und benutzt selbst erzeugte Testvideos.
+
 ## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
 
 | Ort | Aufgabe |
