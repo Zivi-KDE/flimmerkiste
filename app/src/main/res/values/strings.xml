@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Flimmerkiste</string>
+    <string name="player_label">Wiedergabe</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Start</string>
+    <string name="nav_movies">Filme</string>
+    <string name="nav_series">Serien</string>
+    <string name="nav_search">Suche</string>
+    <string name="settings">Einstellungen</string>
+    <string name="back">Zurück</string>
+    <string name="close">Schließen</string>
+    <string name="cancel">Abbrechen</string>
+
+    <!-- Willkommen -->
+    <string name="welcome_title">Willkommen in deiner Flimmerkiste</string>
+    <string name="welcome_text">Wähle die Ordner, in denen deine Filme und Serien liegen. Die App liest nur diese Ordner und verändert nichts darin.</string>
+    <string name="welcome_start">Los geht’s</string>
+    <string name="folder_add">Ordner auswählen</string>
+    <string name="folder_add_another">Weiteren Ordner auswählen</string>
+    <string name="folder_failed">Der Zugriff auf diesen Ordner lässt sich nicht dauerhaft speichern. Bitte wähle einen anderen.</string>
+    <string name="folder_no_picker">Auf diesem Gerät fehlt die Ordnerauswahl von Android.</string>
+
+    <!-- Startseite und Listen -->
+    <string name="row_continue">Weiterschauen</string>
+    <string name="row_recent">Zuletzt hinzugefügt</string>
+    <string name="row_series">Serien</string>
+    <string name="row_movies">Filme</string>
+    <string name="play">Abspielen</string>
+    <string name="more_info">Mehr Infos</string>
+    <string name="info_about">Mehr Infos zu %1$s</string>
+    <string name="continue_card">%1$s weiterschauen</string>
+    <string name="continue_card_episode">%1$s weiterschauen, %2$s</string>
+    <string name="minutes_left">Noch %1$s</string>
+    <string name="empty_title">Noch nichts zu sehen</string>
+    <string name="empty_text">In den ausgewählten Ordnern wurden keine Videos gefunden. In den Einstellungen kannst du Ordner hinzufügen.</string>
+    <string name="empty_movies">Hier erscheinen deine Filme.</string>
+    <string name="empty_series">Hier erscheinen deine Serien.</string>
+    <string name="empty_open_settings">Einstellungen öffnen</string>
+    <string name="loading">Wird geladen</string>
+    <string name="scanning">Ordner werden durchsucht</string>
+    <plurals name="scan_found">
+        <item quantity="one">%1$d Video gefunden</item>
+        <item quantity="other">%1$d Videos gefunden</item>
+    </plurals>
+
+    <!-- Suche -->
+    <string name="search_hint">Titel suchen</string>
+    <string name="search_clear">Eingabe löschen</string>
+    <string name="search_nothing">Kein Titel passt zu „%1$s“.</string>
+    <string name="search_start">Tippe einfach los.</string>
+
+    <!-- Detailseite -->
+    <string name="play_episode">%1$s abspielen</string>
+    <string name="resume">Weiterschauen</string>
+    <string name="resume_episode">Weiter mit %1$s</string>
+    <string name="from_start">Von vorn</string>
+    <string name="mark_watched">Als gesehen markieren</string>
+    <string name="mark_unwatched">Als ungesehen markieren</string>
+    <string name="season_mark_watched">Staffel als gesehen markieren</string>
+    <string name="season_mark_unwatched">Staffel als ungesehen markieren</string>
+    <string name="episode_mark_watched">%1$s als gesehen markieren</string>
+    <string name="episode_mark_unwatched">%1$s als ungesehen markieren</string>
+    <string name="wrong_match">Falscher Treffer?</string>
+    <string name="season_name">Staffel %1$d</string>
+    <string name="season_specials">Extras</string>
+    <string name="files_title">Vorhandene Dateien</string>
+    <string name="episode_code">S%1$d F%2$d</string>
+    <string name="episode_code_double">S%1$d F%2$d–%3$d</string>
+    <string name="episode_heading">%1$s. %2$s</string>
+    <string name="episode_plain">Folge %1$s</string>
+    <string name="title_gone">Dieser Titel ist nicht mehr da. Vielleicht wurde die Datei gelöscht oder die SD-Karte entfernt.</string>
+    <string name="runtime_minutes">%1$d Min.</string>
+    <string name="runtime_hours">%1$d Std. %2$d Min.</string>
+    <string name="watched">Gesehen</string>
+
+    <!-- Treffer auswählen -->
+    <string name="match_title">Richtigen Treffer wählen</string>
+    <string name="match_search">Suchen</string>
+    <string name="match_nothing">Nichts gefunden. Versuche es mit einem anderen Titel.</string>
+    <string name="match_none">Keinen Treffer verwenden</string>
+    <string name="match_needs_key">Für die Suche brauchst du einen TMDB-Schlüssel. Du kannst ihn in den Einstellungen eintragen.</string>
+
+    <!-- Einstellungen -->
+    <string name="settings_folders">Ordner</string>
+    <string name="folder_remove">Ordner %1$s entfernen</string>
+    <string name="folder_unavailable">Gerade nicht erreichbar</string>
+    <string name="folders_none">Noch kein Ordner ausgewählt.</string>
+    <string name="rescan">Jetzt neu einlesen</string>
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="autoplay">Nächste Folge automatisch starten</string>
+    <string name="settings_tmdb">Titelbilder und Beschreibungen</string>
+    <string name="tmdb_explanation">Bilder und Texte kommen von TMDB (themoviedb.org). Dafür brauchst du einen eigenen, kostenlosen Schlüssel: Lege dort ein Konto an, öffne in deinem Profil „Einstellungen“ und dann „API“ und kopiere den API-Schlüssel hierher. An TMDB gehen nur Titel und Jahr, nie deine Dateipfade.</string>
+    <string name="tmdb_key">TMDB-Schlüssel</string>
+    <string name="tmdb_save">Prüfen und speichern</string>
+    <string name="tmdb_remove">Schlüssel entfernen</string>
+    <string name="tmdb_saved">Der Schlüssel funktioniert und ist gespeichert.</string>
+    <string name="tmdb_removed">Der Schlüssel wurde entfernt.</string>
+    <string name="tmdb_retry">Fehlende Angaben noch einmal suchen</string>
+    <string name="tmdb_running">Angaben werden geladen: %1$d von %2$d</string>
+    <string name="tmdb_notice" translatable="false">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="error_no_key">Es ist noch kein TMDB-Schlüssel eingetragen.</string>
+    <string name="error_bad_key">TMDB hat den Schlüssel abgelehnt. Bitte prüfe ihn.</string>
+    <string name="error_offline">TMDB ist nicht erreichbar. Bitte prüfe die Internetverbindung.</string>
+    <string name="error_server">TMDB hat gerade ein Problem. Bitte versuche es später noch einmal.</string>
+
+    <!-- Player -->
+    <string name="player_play">Abspielen</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_rewind">10 Sekunden zurück</string>
+    <string name="player_forward">10 Sekunden vor</string>
+    <string name="player_step" translatable="false">10</string>
+    <string name="player_next">Nächste Folge</string>
+    <string name="player_tracks">Tonspur und Untertitel</string>
+    <string name="player_timeline">Zeitleiste</string>
+    <string name="player_time">%1$s von %2$s</string>
+    <string name="player_toggle_controls">Bedienung ein- oder ausblenden</string>
+    <string name="player_surface">Video</string>
+    <string name="player_hint_rewind">− 10 Sekunden</string>
+    <string name="player_hint_forward">+ 10 Sekunden</string>
+    <plurals name="player_countdown">
+        <item quantity="one">Nächste Folge in %1$d Sekunde</item>
+        <item quantity="other">Nächste Folge in %1$d Sekunden</item>
+    </plurals>
+    <string name="player_next_now">Jetzt abspielen</string>
+    <string name="tracks_audio">Tonspur</string>
+    <string name="tracks_text">Untertitel</string>
+    <string name="tracks_off">Aus</string>
+    <string name="tracks_none">Keine vorhanden</string>
+    <string name="track_unsupported">%1$s (vom Gerät nicht unterstützt)</string>
+    <string name="track_audio">Tonspur %1$d</string>
+    <string name="track_text">Untertitel %1$d</string>
+    <string name="track_forced">%1$s (nur fremdsprachige Stellen)</string>
+    <string name="track_mono">Mono</string>
+    <string name="track_stereo">Stereo</string>
+    <string name="codec_unknown">unbekanntes Format</string>
+
+    <!-- Meldungen im Player -->
+    <string name="problem_missing_title">Datei nicht gefunden</string>
+    <string name="problem_missing_text">Die Videodatei lässt sich nicht öffnen. Vielleicht wurde sie gelöscht oder die SD-Karte entfernt.</string>
+    <string name="problem_video_title">Bild wird nicht unterstützt</string>
+    <string name="problem_video_text">Dieses Gerät kann das Bildformat nicht abspielen: %1$s. Eine Fassung in H.264 läuft auf fast jedem Gerät.</string>
+    <string name="problem_audio_title">Ton wird nicht unterstützt</string>
+    <string name="problem_audio_text">Dieses Gerät kann das Tonformat nicht abspielen: %1$s. Du kannst das Video ohne Ton ansehen.</string>
+    <string name="problem_audio_failed_text">Der Ton lässt sich auf diesem Gerät nicht abspielen: %1$s. Vielleicht hilft eine andere Fassung der Datei.</string>
+    <string name="problem_container_title">Datei nicht lesbar</string>
+    <string name="problem_container_text">Die Datei ist beschädigt oder hat einen Aufbau, den die App nicht kennt.</string>
+    <string name="problem_other_title">Wiedergabe nicht möglich</string>
+    <string name="problem_other_text">Beim Abspielen ist ein Fehler aufgetreten. Versuche es noch einmal oder nimm eine andere Fassung der Datei.</string>
+    <string name="problem_continue">Ohne Ton ansehen</string>
+</resources>

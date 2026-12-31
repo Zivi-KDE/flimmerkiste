@@ -1,0 +1,79 @@
+name: APK bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: JDK 17 einrichten
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle einrichten
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Unit-Tests
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Signaturschlüssel vorbereiten
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/flimmerkiste.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/flimmerkiste.jks" >> "$GITHUB_ENV"
+            echo "Es wird mit dem eigenen Schlüssel signiert."
+          else
+            echo "::notice::Keine vollständigen Signatur-Secrets gefunden. Es wird mit dem Debug-Schlüssel signiert."
+          fi
+
+      - name: APK bauen
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace
+
+      - name: Schlüssel entfernen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/flimmerkiste.jks"
+
+      - name: APK hochladen
+        uses: actions/upload-artifact@v5
+        with:
+          name: flimmerkiste-${{ github.run_number }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Testberichte hochladen
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: testberichte-${{ github.run_number }}
+          path: app/build/reports/tests/
+          if-no-files-found: ignore

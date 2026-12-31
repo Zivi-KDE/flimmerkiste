@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Alter Röhrenfernseher mit warm leuchtendem Bildschirm. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,40 L43,27 M54,40 L66,29"
+        android:strokeWidth="2.5"
+        android:strokeColor="#FFB99A78"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FF4A3526"
+        android:pathData="M39,75 h6 l-2,6 h-5 z M63,75 h6 l1,6 h-5 z" />
+    <path
+        android:fillColor="#FF7A5638"
+        android:pathData="M34,39 h40 a5,5 0 0 1 5,5 v27 a5,5 0 0 1 -5,5 h-40 a5,5 0 0 1 -5,-5 v-27 a5,5 0 0 1 5,-5 z" />
+    <path android:pathData="M38,43.5 Q50,42 62,43.5 Q65,44 65.3,47 Q66.2,57.5 65.3,68 Q65,71 62,71.5 Q50,73 38,71.5 Q35,71 34.7,68 Q33.8,57.5 34.7,47 Q35,44 38,43.5 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="49"
+                android:centerY="56"
+                android:gradientRadius="20"
+                android:type="radial">
+                <item android:color="#FFFFE9B8" android:offset="0" />
+                <item android:color="#FFF7B649" android:offset="0.55" />
+                <item android:color="#FFC8701C" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFF2D9B0"
+        android:pathData="M72,46.5 a2.5,2.5 0 1 1 0,5 a2.5,2.5 0 1 1 0,-5 z M72,55 a2.5,2.5 0 1 1 0,5 a2.5,2.5 0 1 1 0,-5 z" />
+    <path
+        android:pathData="M69.5,65 h5 M69.5,68 h5 M69.5,71 h5"
+        android:strokeWidth="1.2"
+        android:strokeColor="#FF4A3526"
+        android:strokeLineCap="round" />
+</vector>

@@ -1,0 +1,27 @@
+# Gradle und Android
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.hprof
+local.properties
+
+# Schlüssel und Geheimnisse
+*.jks
+*.keystore
+*.p12
+*.base64
+.env
+.env.*
+
+# Entwicklungsumgebung und System
+.idea/*
+*.iml
+.DS_Store
+Thumbs.db
