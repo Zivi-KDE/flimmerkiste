@@ -1,0 +1,452 @@
+package de.zivi.flimmerkiste.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.PlayerView
+import de.zivi.flimmerkiste.R
+import de.zivi.flimmerkiste.ui.CardShape
+import de.zivi.flimmerkiste.ui.SymbolButton
+import de.zivi.flimmerkiste.ui.formatTime
+import kotlinx.coroutines.delay
+
+private const val HIDE_AFTER_MS = 4_000L
+private const val HINT_MS = 700L
+
+@Composable
+fun PlayerScreen(session: PlayerSession, onClose: () -> Unit) {
+    var showControls by remember { mutableStateOf(true) }
+    var showTracks by remember { mutableStateOf(false) }
+    // Zählt Berührungen, damit die Bedienung danach wieder die volle Zeit sichtbar bleibt.
+    var touches by remember { mutableIntStateOf(0) }
+    var hint by remember { mutableStateOf<Int?>(null) }
+    val accessibility = LocalAccessibilityManager.current
+    val isWaiting = session.countdown != null || session.problem != null
+
+    val step: (Boolean) -> Unit = { forward ->
+        session.seekBy(if (forward) PlayerSession.SEEK_STEP_MS else -PlayerSession.SEEK_STEP_MS)
+        touches++
+    }
+
+    LaunchedEffect(session.isFinished) { if (session.isFinished) onClose() }
+    // Steht die Wiedergabe, etwa am Ende einer Folge, bleibt die Bedienung sichtbar.
+    LaunchedEffect(session.isPlaying, session.isBuffering) {
+        if (!session.isPlaying && !session.isBuffering) showControls = true
+    }
+    LaunchedEffect(showControls, showTracks, session.isPlaying, touches) {
+        if (showControls && !showTracks && session.isPlaying) {
+            val timeout = accessibility?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = HIDE_AFTER_MS,
+                containsIcons = true,
+                containsText = true,
+                containsControls = true,
+            ) ?: HIDE_AFTER_MS
+            delay(timeout)
+            showControls = false
+        }
+    }
+    LaunchedEffect(hint, touches) {
+        if (hint != null) {
+            delay(HINT_MS)
+            hint = null
+        }
+    }
+    KeepScreenOn(session.isPlaying || session.isBuffering || session.countdown != null)
+
+    Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
+        Box(Modifier.fillMaxSize()) {
+            AndroidView(
+                factory = { context ->
+                    PlayerView(context).apply {
+                        useController = false
+                        // Tippen übernimmt die Compose-Ebene darüber.
+                        isClickable = false
+                        isFocusable = false
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                onRelease = { it.player = null },
+                update = { it.player = session.player },
+            )
+            TapLayer(
+                onTap = {
+                    showControls = !showControls
+                    touches++
+                },
+                onDoubleTap = { forward ->
+                    hint = if (forward) R.string.player_hint_forward else R.string.player_hint_rewind
+                    step(forward)
+                },
+            )
+            hint?.let { text ->
+                Text(
+                    text = stringResource(text),
+                    modifier = Modifier
+                        .align(
+                            if (text == R.string.player_hint_forward) Alignment.CenterEnd else Alignment.CenterStart,
+                        )
+                        .padding(horizontal = 72.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), CardShape)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            if (session.isBuffering && session.problem == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center).size(72.dp))
+            }
+            AnimatedVisibility(
+                visible = showControls && !isWaiting,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Controls(
+                    session = session,
+                    onClose = onClose,
+                    onStep = step,
+                    onTouch = { touches++ },
+                    onTracks = { showTracks = true },
+                )
+            }
+            CountdownCard(session, onClose)
+            ProblemCard(session, onClose)
+        }
+    }
+    if (showTracks) TracksDialog(session, onDismiss = { showTracks = false })
+}
+
+@Composable
+private fun KeepScreenOn(enabled: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, enabled) {
+        view.keepScreenOn = enabled
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+@Composable
+private fun TapLayer(onTap: () -> Unit, onDoubleTap: (forward: Boolean) -> Unit) {
+    val surfaceLabel = stringResource(R.string.player_surface)
+    val toggleLabel = stringResource(R.string.player_toggle_controls)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .semantics {
+                contentDescription = surfaceLabel
+                onClick(label = toggleLabel) {
+                    onTap()
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = { offset -> onDoubleTap(offset.x > size.width / 2f) },
+                    onTap = { onTap() },
+                )
+            },
+    )
+}
+
+@Composable
+private fun Controls(
+    session: PlayerSession,
+    onClose: () -> Unit,
+    onStep: (forward: Boolean) -> Unit,
+    onTouch: () -> Unit,
+    onTracks: () -> Unit,
+) {
+    val shade = Color.Black
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(shade.copy(alpha = 0.75f), Color.Transparent)))
+                .safeDrawingPadding()
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SymbolButton(R.drawable.ic_back, R.string.back, onClose)
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Text(
+                    text = session.heading,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (session.subheading.isNotEmpty()) {
+                    Text(
+                        text = session.subheading,
+                        color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            SymbolButton(R.drawable.ic_tracks, R.string.player_tracks, onTracks)
+            if (session.next != null) {
+                SymbolButton(R.drawable.ic_next, R.string.player_next, onClick = { session.playNext() })
+            }
+        }
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalArrangement = Arrangement.spacedBy(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StepButton(R.drawable.ic_rewind, R.string.player_rewind, onClick = { onStep(false) })
+            if (session.isBuffering) {
+                // Hier dreht sich gerade die Ladeanzeige.
+                Spacer(Modifier.size(80.dp))
+            } else {
+                IconButton(
+                    onClick = {
+                        session.togglePlay()
+                        onTouch()
+                    },
+                    modifier = Modifier.size(80.dp),
+                ) {
+                    Icon(
+                        painterResource(if (session.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = stringResource(
+                            if (session.isPlaying) R.string.player_pause else R.string.player_play,
+                        ),
+                        modifier = Modifier.size(60.dp),
+                    )
+                }
+            }
+            StepButton(R.drawable.ic_forward, R.string.player_forward, onClick = { onStep(true) })
+        }
+        Timeline(session, onTouch)
+    }
+}
+
+@Composable
+private fun StepButton(icon: Int, label: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(64.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = stringResource(label), modifier = Modifier.size(46.dp))
+            Text(
+                text = stringResource(R.string.player_step),
+                modifier = Modifier.clearAndSetSemantics { },
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit) {
+    // Während des Ziehens zählt der Finger, nicht die laufende Wiedergabe.
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val duration = session.durationMs.coerceAtLeast(1L)
+    val shown = dragged?.toLong() ?: session.positionMs
+    val label = stringResource(R.string.player_timeline)
+    val time = stringResource(R.string.player_time, formatTime(shown), formatTime(session.durationMs))
+
+    Row(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
+            .safeDrawingPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(formatTime(shown), style = MaterialTheme.typography.bodyMedium)
+        Slider(
+            value = shown.coerceIn(0L, duration).toFloat(),
+            onValueChange = {
+                dragged = it
+                onTouch()
+            },
+            modifier = Modifier
+                .weight(1f)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = time
+                },
+            enabled = session.durationMs > 0,
+            valueRange = 0f..duration.toFloat(),
+            onValueChangeFinished = {
+                dragged?.let { session.seekTo(it.toLong()) }
+                dragged = null
+            },
+        )
+        Text(formatTime(session.durationMs), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun BoxScope.CountdownCard(session: PlayerSession, onClose: () -> Unit) {
+    val seconds = session.countdown ?: return
+    val next = session.next ?: return
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .safeDrawingPadding()
+            .padding(24.dp)
+            .widthIn(max = 420.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CardShape)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.player_countdown, seconds, seconds),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(session.describe(next), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { session.playNext() }) { Text(stringResource(R.string.player_next_now)) }
+            OutlinedButton(onClick = { session.cancelCountdown() }) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.ProblemCard(session: PlayerSession, onClose: () -> Unit) {
+    val problem = session.problem ?: return
+    Column(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .padding(24.dp)
+            .widthIn(max = 520.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CardShape)
+            .padding(24.dp)
+            .semantics { liveRegion = LiveRegionMode.Assertive },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(problem.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(problem.text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (problem.canContinue) {
+                OutlinedButton(onClick = { session.continueDespiteProblem() }) {
+                    Text(stringResource(R.string.problem_continue))
+                }
+            }
+            Button(onClick = onClose) { Text(stringResource(R.string.back)) }
+        }
+    }
+}
+
+@Composable
+private fun TracksDialog(session: PlayerSession, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        title = { Text(stringResource(R.string.player_tracks)) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                TrackHeading(stringResource(R.string.tracks_audio))
+                if (session.audioTracks.isEmpty()) Text(stringResource(R.string.tracks_none))
+                session.audioTracks.forEach { track ->
+                    TrackRow(track.label, track.selected, track.supported) { session.selectAudio(track) }
+                }
+                TrackHeading(stringResource(R.string.tracks_text))
+                if (session.textTracks.isEmpty()) {
+                    Text(stringResource(R.string.tracks_none))
+                } else {
+                    TrackRow(
+                        label = stringResource(R.string.tracks_off),
+                        selected = session.textTracks.none { it.selected },
+                        supported = true,
+                    ) { session.selectText(null) }
+                    session.textTracks.forEach { track ->
+                        TrackRow(track.label, track.selected, track.supported) { session.selectText(track) }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun TrackHeading(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleSmall,
+    )
+}
+
+@Composable
+private fun TrackRow(label: String, selected: Boolean, supported: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, enabled = supported, role = Role.RadioButton, onClick = onSelect)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = supported)
+        Spacer(Modifier.width(12.dp))
+        Text(if (supported) label else stringResource(R.string.track_unsupported, label))
+    }
+}

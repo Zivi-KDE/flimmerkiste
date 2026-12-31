@@ -1,0 +1,40 @@
+# Flimmerkiste
+
+Private Android-App, die Filme und Serien vom Handy oder der SD-Karte zeigt und abspielt. Sie wird nicht veröffentlicht.
+
+## Bauen
+
+- **Gebaut wird nur über GitHub Actions** (`.github/workflows/apk.yml`). Lokal gibt es weder Android-Werkzeuge noch einen
+  Gradle-Wrapper. Code deshalb besonders sorgfältig prüfen und nur APIs nutzen, die sicher existieren.
+- Der Ablauf führt erst `gradle testDebugUnitTest` und dann `gradle assembleRelease` aus.
+- Alle Versionen stehen in `gradle/libs.versions.toml`, die Gradle-Version im Workflow.
+- AGP 9 bringt Kotlin mit. `org.jetbrains.kotlin.android` nicht anwenden. Die Kotlin-Version wird in der obersten
+  `build.gradle.kts` über den Classpath angehoben und muss zum Compose- und Serialisierungs-Plugin passen.
+
+## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
+
+| Ort | Aufgabe |
+| --- | --- |
+| `AppContainer.kt` | Baut alle Bausteine zusammen, ersetzt ein DI-Framework |
+| `parse/` | Erkennt Titel, Jahr, Staffel und Folge aus Namen. Reines Kotlin |
+| `data/JsonStore.kt` | Atomar geschriebene JSON-Datei mit Schutz vor gleichzeitigem Schreiben |
+| `data/FolderScanner.kt`, `LibraryRepository.kt` | Ordner über `DocumentsContract` einlesen und abgleichen |
+| `data/CatalogBuilder.kt`, `WatchLogic.kt`, `HomeBuilder.kt` | Gruppieren, Weiterschauen, Startseite, Suche. Reines Kotlin |
+| `data/TmdbClient.kt`, `MatchPicker.kt`, `MetadataRepository.kt` | Angaben und Bilder von TMDB |
+| `player/` | `PlayerSession` steuert den ExoPlayer, `PlayerScreen` zeigt die Bedienung |
+| `ui/` | Bildschirme in Compose. `Navigation.kt` hält einen einfachen Stapel von Routen |
+
+Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateFlow` im Container, dann Compose.
+
+## Regeln
+
+- Kein Room, KSP, Dagger oder Hilt. Neue Bibliotheken nur, wenn es ohne wirklich nicht geht.
+- Keine Werbung, keine Statistik, keine Absturzmeldungen an Dritte.
+- An TMDB gehen nur Titel, Jahr und TMDB-Nummern, nie Dateinamen oder Pfade. Adressen nicht protokollieren, sie können den
+  Schlüssel enthalten. Der Schlüssel steht nie im Code.
+- Signaturschlüssel, `.env` und Ähnliches nie ins Repo.
+- Alle sichtbaren Texte auf Deutsch in `strings.xml`. Bedienelemente brauchen eine Beschreibung für Vorleseprogramme.
+- Eigene Gestaltung mit Bernstein auf fast schwarzem Grund. Nichts von bestehenden Streaming-Diensten übernehmen.
+- Wer Regeln im `FilenameParser` ändert, erhöht dort `VERSION` und ergänzt Tests. In Tests nur erfundene oder allgemeine Titel.
+- Der Fortschritt hängt an Dateiname und Größe (`VideoFile.progressKey`) und wird beim Verschwinden einer Datei nicht gelöscht.
+- `removeLast()`, `removeFirst()` und `reversed()` auf veränderbaren Listen meiden. Sie stürzen auf älteren Android-Versionen ab.
