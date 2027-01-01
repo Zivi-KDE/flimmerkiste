@@ -170,6 +170,19 @@ fun PlayerScreen(session: PlayerSession, onClose: () -> Unit) {
                     onTracks = { showTracks = true },
                 )
             }
+            session.notice?.let { text ->
+                Text(
+                    text = stringResource(text),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .safeDrawingPadding()
+                        .padding(top = 72.dp, start = 24.dp, end = 24.dp)
+                        .background(Color.Black.copy(alpha = 0.7f), CardShape)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    textAlign = TextAlign.Center,
+                )
+            }
             CountdownCard(session, onClose)
             ProblemCard(session, onClose)
         }

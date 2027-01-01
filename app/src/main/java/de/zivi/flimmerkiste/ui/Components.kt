@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,7 +43,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import de.zivi.flimmerkiste.R
+import de.zivi.flimmerkiste.data.Progress
 import de.zivi.flimmerkiste.data.TitleView
+import de.zivi.flimmerkiste.data.VideoFile
+import de.zivi.flimmerkiste.data.WatchLogic
 
 val CardShape = RoundedCornerShape(10.dp)
 
@@ -66,9 +71,29 @@ private fun tileBrush(name: String): Brush {
     )
 }
 
-/** Bild eines Titels. Fehlt es, erscheint die Kachel aus Farbverlauf und Name. */
+/**
+ * Bild eines Titels. Fehlt es, erscheint die Kachel aus Farbverlauf und Name.
+ *
+ * @param frameOf Videodatei, aus der ein Standbild kommt, wenn es [imageUrl] nicht gibt
+ * @param fallbackUrl Bild für den Fall, dass auch das Standbild fehlt
+ * @param nameOnFrame schreibt den Namen lesbar über das Standbild
+ */
 @Composable
-fun Artwork(name: String, imageUrl: String?, modifier: Modifier = Modifier, showName: Boolean = true) {
+fun Artwork(
+    name: String,
+    imageUrl: String?,
+    modifier: Modifier = Modifier,
+    showName: Boolean = true,
+    frameOf: VideoFile? = null,
+    fallbackUrl: String? = null,
+    nameOnFrame: Boolean = false,
+) {
+    val frame = if (imageUrl == null && frameOf != null) rememberVideoFrame(frameOf) else FrameState.Missing
+    val model: Any? = imageUrl ?: when (frame) {
+        is FrameState.Ready -> frame.image
+        FrameState.Missing -> fallbackUrl
+        FrameState.Loading -> null
+    }
     Box(modifier.background(tileBrush(name)).clearAndSetSemantics { }) {
         if (showName) {
             Text(
@@ -82,12 +107,28 @@ fun Artwork(name: String, imageUrl: String?, modifier: Modifier = Modifier, show
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (imageUrl != null) {
+        if (model != null) {
             AsyncImage(
-                model = imageUrl,
+                model = model,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+            )
+        }
+        if (nameOnFrame && frame is FrameState.Ready) {
+            Text(
+                text = name,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                    .padding(start = 8.dp, end = 8.dp, top = 28.dp, bottom = 8.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -104,6 +145,35 @@ fun PosterCard(view: TitleView, onClick: () -> Unit, modifier: Modifier = Modifi
             .clip(CardShape)
             .clickable(onClick = onClick)
             .aspectRatio(2f / 3f),
+        // Nur bei Filmen. Serien haben hier keine einzelne Datei.
+        frameOf = view.title.movieFiles.firstOrNull(),
+        nameOnFrame = true,
+    )
+}
+
+/** Beschriftung des Knopfes zum Fortfahren. */
+@Composable
+fun resumeLabel(target: WatchLogic.Target, isStarted: Boolean): String {
+    val resources = LocalContext.current.resources
+    val code = target.episode?.let { episodeCode(resources, it) }
+    return when {
+        code == null -> stringResource(R.string.resume)
+        isStarted -> stringResource(R.string.resume_episode, code)
+        else -> stringResource(R.string.next_episode, code)
+    }
+}
+
+/** Fortschrittsbalken und Restzeit. Ohne bekannte Dauer gibt es nichts zu zeigen. */
+@Composable
+fun ResumeProgress(progress: Progress) {
+    if (!progress.isStarted || progress.durationMs <= 0) return
+    val resources = LocalContext.current.resources
+    val minutes = ((progress.durationMs - progress.positionMs) / 60_000).toInt().coerceAtLeast(1)
+    ProgressLine(progress.fraction ?: 0f, Modifier.widthIn(max = 420.dp))
+    Text(
+        text = stringResource(R.string.minutes_left, formatRuntime(resources, minutes)),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
     )
 }
 

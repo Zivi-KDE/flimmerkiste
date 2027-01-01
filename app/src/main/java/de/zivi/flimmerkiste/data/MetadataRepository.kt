@@ -1,6 +1,5 @@
 package de.zivi.flimmerkiste.data
 
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +30,7 @@ class MetadataRepository(
     suspend fun refresh(titles: List<MediaTitle>) {
         val known = store.load()
         val now = System.currentTimeMillis()
-        val missing = titles.filter { needsFetch(it, known[it.id], now) }.sortedByDescending { it.addedAt }
+        val missing = titles.filter { FetchRules.needsFetch(it, known[it.id], now) }.sortedByDescending { it.addedAt }
         mutableStatus.value = MetadataStatus.Idle
         if (missing.isEmpty()) return
         try {
@@ -74,21 +73,12 @@ class MetadataRepository(
         store.update { all -> all.filterValues { it.tmdbId != null || it.manual } }
     }
 
-    private fun needsFetch(title: MediaTitle, metadata: Metadata?, now: Long): Boolean {
-        if (metadata == null) return true
-        val age = now - metadata.fetchedAt
-        if (metadata.tmdbId == null) return !metadata.manual && age > MISS_RETRY_MS
-        if (title.kind == TitleKind.MOVIE || age < SEASON_RETRY_MS) return false
-        return title.episodes.any { episode ->
-            metadata.seasons[episode.season].orEmpty().none { it.number == episode.number }
-        }
-    }
-
     private suspend fun fetch(title: MediaTitle, known: Metadata?) {
         val metadata = if (known?.tmdbId != null) {
-            loadDetails(title, known.tmdbId)?.copy(manual = known.manual) ?: return
+            loadDetails(title, known.tmdbId, known.seasons)?.copy(manual = known.manual) ?: return
         } else {
-            findMatch(title)?.let { loadDetails(title, it.id) } ?: Metadata(fetchedAt = System.currentTimeMillis())
+            findMatch(title)?.let { loadDetails(title, it.id) }
+                ?: Metadata(fetchedAt = System.currentTimeMillis(), searchVersion = FetchRules.SEARCH_VERSION)
         }
         // Eine Auswahl von Hand kann inzwischen dazugekommen sein und hat Vorrang.
         store.update(save = false) { all ->
@@ -104,17 +94,31 @@ class MetadataRepository(
             MatchPicker.pick(client.search(title.kind, title.name, title.year), title.name, title.year)
                 ?.let { return it }
         }
-        return MatchPicker.pick(client.search(title.kind, title.name, null), title.name, title.year)
+        MatchPicker.pick(client.search(title.kind, title.name, null), title.name, title.year)?.let { return it }
+
+        // Letzter Versuch ohne den Zusatz nach dem Bindestrich, bei Serien auch ohne Jahr.
+        val short = MatchPicker.shortened(title.name) ?: return null
+        val searchYear = if (title.kind == TitleKind.MOVIE) title.year else null
+        return MatchPicker.pickShortened(
+            hits = client.search(title.kind, short, searchYear),
+            name = title.name,
+            short = short,
+            year = title.year,
+        )
     }
 
-    private suspend fun loadDetails(title: MediaTitle, id: Int): Metadata? {
+    private suspend fun loadDetails(
+        title: MediaTitle,
+        id: Int,
+        knownSeasons: Map<Int, List<EpisodeInfo>> = emptyMap(),
+    ): Metadata? {
         val german = client.details(title.kind, id, TmdbClient.GERMAN) ?: return null
         val english = if (german.overview.isNullOrBlank() || german.displayTitle == null) {
             client.details(title.kind, id, TmdbClient.ENGLISH)
         } else {
             null
         }
-        val seasons = if (title.kind == TitleKind.SERIES) loadSeasons(title, id) else emptyMap()
+        val seasons = if (title.kind == TitleKind.SERIES) loadSeasons(title, id, knownSeasons) else emptyMap()
         return Metadata(
             tmdbId = id,
             title = german.displayTitle ?: english?.displayTitle,
@@ -129,10 +133,19 @@ class MetadataRepository(
         )
     }
 
-    private suspend fun loadSeasons(title: MediaTitle, id: Int): Map<Int, List<EpisodeInfo>> {
+    private suspend fun loadSeasons(
+        title: MediaTitle,
+        id: Int,
+        known: Map<Int, List<EpisodeInfo>>,
+    ): Map<Int, List<EpisodeInfo>> {
         val result = LinkedHashMap<Int, List<EpisodeInfo>>()
         for ((season, local) in title.episodes.groupBy { it.season }) {
-            val german = client.season(id, season, TmdbClient.GERMAN)?.episodes ?: continue
+            val german = client.season(id, season, TmdbClient.GERMAN)?.episodes
+            if (german == null) {
+                // TMDB kennt die Staffel nicht. Die leere Liste verhindert, dass ständig neu gefragt wird.
+                result[season] = known[season].orEmpty()
+                continue
+            }
             val numbers = local.map { it.number }.toSet()
             val needsEnglish = german.any { it.number in numbers && it.overview.isNullOrBlank() }
             val english = if (needsEnglish) {
@@ -163,7 +176,5 @@ class MetadataRepository(
 
     private companion object {
         const val SAVE_EVERY = 15
-        val MISS_RETRY_MS: Long = TimeUnit.DAYS.toMillis(14)
-        val SEASON_RETRY_MS: Long = TimeUnit.DAYS.toMillis(1)
     }
 }

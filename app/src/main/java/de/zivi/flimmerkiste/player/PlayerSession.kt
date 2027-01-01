@@ -19,12 +19,15 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import de.zivi.flimmerkiste.AppContainer
 import de.zivi.flimmerkiste.R
 import de.zivi.flimmerkiste.data.Episode
 import de.zivi.flimmerkiste.data.TitleKind
 import de.zivi.flimmerkiste.data.TitleView
 import de.zivi.flimmerkiste.data.VideoFile
+import de.zivi.flimmerkiste.data.VideoProbe
 import de.zivi.flimmerkiste.data.WatchLogic
 import de.zivi.flimmerkiste.ui.episodeCode
 import java.util.Locale
@@ -91,17 +94,27 @@ class PlayerSession(
     var isFinished by mutableStateOf(false)
         private set
 
+    /** Kurzer Hinweis als Text aus den Ressourcen. Verschwindet von selbst. */
+    var notice by mutableStateOf<Int?>(null)
+        private set
+
     val currentFileId: String get() = fileId
 
     private val subtitleCache = SubtitleCache(context)
     private var view: TitleView? = null
     private var current: VideoFile? = null
     private var isOpened = false
+    private var wasReady = false
     private var playWhenOpened = true
     private var ignoreMissingAudio = false
+
+    /** Stand beim Öffnen. Ohne Springen darf ihn keine frühere Stelle ersetzen. 0 nach "Von vorn". */
+    private var savedPositionMs = 0L
     private var tickJob: Job? = null
     private var loadJob: Job? = null
     private var countdownJob: Job? = null
+    private var durationJob: Job? = null
+    private var noticeJob: Job? = null
 
     fun onStart() {
         if (player != null) return
@@ -158,6 +171,8 @@ class PlayerSession(
         cancelCountdown()
         tickJob?.cancel()
         loadJob?.cancel()
+        durationJob?.cancel()
+        hideNotice()
         isOpened = false
         isPlaying = false
         player = null
@@ -167,7 +182,10 @@ class PlayerSession(
 
     private suspend fun open(file: VideoFile) {
         cancelCountdown()
+        durationJob?.cancel()
+        hideNotice()
         isOpened = false
+        wasReady = false
         isBuffering = true
         problem = null
         ignoreMissingAudio = false
@@ -178,7 +196,8 @@ class PlayerSession(
         updateHeadings(file)
 
         val saved = container.progress.load()[file.progressKey]
-        val start = if (startOver) 0L else ((saved?.positionMs ?: 0L) - RESUME_REWIND_MS).coerceAtLeast(0L)
+        savedPositionMs = if (startOver) 0L else saved?.positionMs ?: 0L
+        val start = (savedPositionMs - RESUME_REWIND_MS).coerceAtLeast(0L)
         startOver = false
         positionMs = start
         durationMs = saved?.durationMs ?: 0L
@@ -190,19 +209,20 @@ class PlayerSession(
                 .setLabel(subtitleLabel(prepared.source.language, prepared.source.forced, prepared.source.name))
                 .build()
         }
+        // Nur MKV-Dateien ohne Cues bekommen hier eigene Sprungstellen. Alles andere läuft wie gewohnt.
+        val index = container.seekIndexes.get(file)
+        val extractors = if (index == null) DefaultExtractorsFactory() else IndexedExtractorsFactory(index)
         val exoPlayer = player ?: return
         // Eine Auswahl von Hand gilt nur für die eine Datei. Die bevorzugte Sprache bleibt bestehen.
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .build()
-        exoPlayer.setMediaItem(
-            MediaItem.Builder()
-                .setUri(Uri.parse(file.uri))
-                .setSubtitleConfigurations(subtitles)
-                .build(),
-            start,
-        )
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.parse(file.uri))
+            .setSubtitleConfigurations(subtitles)
+            .build()
+        exoPlayer.setMediaSource(DefaultMediaSourceFactory(context, extractors).createMediaSource(mediaItem), start)
         exoPlayer.playWhenReady = playWhenOpened
         playWhenOpened = true
         exoPlayer.prepare()
@@ -232,6 +252,8 @@ class PlayerSession(
         val exoPlayer = player ?: return
         cancelCountdown()
         if (exoPlayer.playbackState == Player.STATE_ENDED) {
+            // Ganz gesehen und neu gestartet: Ab hier zählt nur noch der neue Durchlauf.
+            savedPositionMs = 0L
             exoPlayer.seekTo(0)
             exoPlayer.play()
         } else if (exoPlayer.playWhenReady) {
@@ -249,10 +271,28 @@ class PlayerSession(
     fun seekTo(targetMs: Long) {
         val exoPlayer = player ?: return
         cancelCountdown()
-        val duration = exoPlayer.duration
-        val upper = if (duration == C.TIME_UNSET) Long.MAX_VALUE else duration
-        exoPlayer.seekTo(targetMs.coerceIn(0L, upper.coerceAtLeast(0L)))
+        if (isOpened && !exoPlayer.isCurrentMediaItemSeekable) {
+            // Der Player würde sonst an den Anfang zurückfallen.
+            showNotice(R.string.player_no_seeking)
+            return
+        }
+        val upper = playerDuration(exoPlayer) ?: durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        exoPlayer.seekTo(targetMs.coerceIn(0L, upper))
         updatePosition()
+    }
+
+    private fun showNotice(text: Int) {
+        noticeJob?.cancel()
+        notice = text
+        noticeJob = scope.launch {
+            delay(NOTICE_MS)
+            notice = null
+        }
+    }
+
+    private fun hideNotice() {
+        noticeJob?.cancel()
+        notice = null
     }
 
     fun playNext() {
@@ -315,8 +355,25 @@ class PlayerSession(
         val exoPlayer = player ?: return
         if (!isOpened) return
         positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-        val duration = exoPlayer.duration
-        if (duration != C.TIME_UNSET && duration > 0) durationMs = duration
+        playerDuration(exoPlayer)?.let { durationMs = it }
+    }
+
+    /** null, solange der Player keine brauchbare Dauer kennt. */
+    private fun playerDuration(exoPlayer: ExoPlayer): Long? =
+        exoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+
+    /** Läuft einmal je geöffneter Datei, sobald das erste Bild bereitsteht. */
+    private fun onFirstReady() {
+        val exoPlayer = player ?: return
+        val file = current ?: return
+        if (savedPositionMs > 0 && !exoPlayer.isCurrentMediaItemSeekable) showNotice(R.string.player_no_seeking)
+        if (playerDuration(exoPlayer) != null) return
+        durationJob?.cancel()
+        durationJob = scope.launch {
+            val measured = VideoProbe.durationMs(context, Uri.parse(file.uri)) ?: return@launch
+            val running = player ?: return@launch
+            if (playerDuration(running) == null) durationMs = measured
+        }
     }
 
     private fun save() {
@@ -324,7 +381,9 @@ class PlayerSession(
         val file = current ?: return
         if (!isOpened) return
         val position = exoPlayer.currentPosition
-        val duration = exoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        if (WatchLogic.keepsSavedPosition(exoPlayer.isCurrentMediaItemSeekable, savedPositionMs, position)) return
+        // Kennt der Player keine Dauer, zählt die aus der Datei gelesene oder zuletzt gespeicherte.
+        val duration = playerDuration(exoPlayer) ?: durationMs
         val at = System.currentTimeMillis()
         container.scope.launch { container.progress.report(file, position, duration, at) }
     }
@@ -363,6 +422,10 @@ class PlayerSession(
                 Player.STATE_READY -> {
                     isOpened = true
                     updatePosition()
+                    if (!wasReady) {
+                        wasReady = true
+                        onFirstReady()
+                    }
                 }
                 Player.STATE_ENDED -> onEnded()
                 else -> Unit
@@ -534,5 +597,6 @@ class PlayerSession(
         private const val TICKS_PER_SAVE = 10
         private const val RESUME_REWIND_MS = 2_000L
         private const val COUNTDOWN_SECONDS = 10
+        private const val NOTICE_MS = 4_000L
     }
 }

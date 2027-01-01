@@ -21,6 +21,33 @@ object MatchPicker {
             ?.first
     }
 
+    /** Der Titel ohne den Teil nach dem letzten " - " oder null, wenn es keinen gibt. */
+    fun shortened(name: String): String? {
+        val cut = name.lastIndexOf(" - ")
+        if (cut <= 0) return null
+        return name.substring(0, cut).trim().takeIf { TitleKeys.normalize(it).isNotEmpty() }
+    }
+
+    /**
+     * Wählt nach einer Suche mit gekürztem Titel. Hier passt schnell ein fremder Film, deshalb muss der Treffer
+     * zum vollen Titel passen oder der kurze Titel samt Jahr stimmen. Nummern wie in "Teil 2" müssen gleich sein.
+     */
+    fun pickShortened(hits: List<TmdbHit>, name: String, short: String, year: Int?): TmdbHit? {
+        val wanted = TitleKeys.normalize(name)
+        val wantedShort = TitleKeys.normalize(short)
+        val fitting = hits.filter { hit ->
+            val yearFits = year != null && hit.year == year
+            hit.allTitles.map(TitleKeys::normalize).any { title ->
+                numbers(title) == numbers(wanted) &&
+                    (similarity(wanted, title) >= MIN_SIMILARITY || (yearFits && title == wantedShort))
+            }
+        }
+        return pick(fitting, short, year)
+    }
+
+    private fun numbers(title: String): Set<String> =
+        title.split(' ').filter { word -> word.isNotEmpty() && word.all { it.isDigit() } }.toSet()
+
     private fun yearScore(wanted: Int?, found: Int?): Double = when {
         wanted == null || found == null -> 0.0
         wanted == found -> 4.0

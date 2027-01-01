@@ -80,7 +80,14 @@ private fun MainNavigation(container: AppContainer) {
     val context = LocalContext.current
     val current = stack.last()
 
-    val back: () -> Unit = { if (stack.size > 1) stack = stack.dropLast(1) }
+    val back: () -> Unit = {
+        if (stack.size > 1) {
+            val closed = stack.last()
+            stack = stack.dropLast(1)
+            // Beim nächsten Öffnen beginnt die Seite frisch, etwa bei der Staffel, in der es weitergeht.
+            stateHolder.removeState(closed)
+        }
+    }
     val push: (String) -> Unit = { route -> if (stack.last() != route) stack = stack + route }
     val openTitle: (String) -> Unit = { id -> push(DETAIL_PREFIX + id) }
     val openSettings: () -> Unit = { push(ROUTE_SETTINGS) }

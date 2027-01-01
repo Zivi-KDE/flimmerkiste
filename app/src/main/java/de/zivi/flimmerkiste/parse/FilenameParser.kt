@@ -42,9 +42,10 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
      * @param folders Ordnernamen von außen nach innen
      */
     fun parse(fileName: String, folders: List<String> = emptyList()): ParsedName {
-        val raw = stripExtension(fileName)
-        val text = normalize(raw)
-        return parseEpisode(raw, text, folders) ?: parseMovie(raw, text, folders)
+        val raw = splitHyphens(stripFileExtras(fileName))
+        val text = clean(raw)
+        val parents = folders.map(::splitHyphens)
+        return parseEpisode(raw, text, parents) ?: parseMovie(raw, text, parents)
     }
 
     // region Serien
@@ -62,7 +63,7 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
 
         // Der Ordner trägt den Namen der Folge, die Datei selbst heißt beliebig.
         if (parentFolder != null) {
-            val match = findMarker(normalize(parentFolder))
+            val match = findMarker(clean(parentFolder))
             if (match != null && (match.last ?: match.first) - match.first <= 2) {
                 return buildEpisode(match, isSceneStyle(parentFolder), folders.dropLast(1))
             }
@@ -163,7 +164,7 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
     private fun seriesFromFolders(folders: List<String>): NameAndYear? {
         for (folder in folders.asReversed()) {
             val seasonFolder = parseSeasonFolder(folder)
-            val candidate = extractTitle(seasonFolder?.prefix ?: normalize(folder), isSceneStyle(folder))
+            val candidate = extractTitle(seasonFolder?.prefix ?: clean(folder), isSceneStyle(folder))
             if (isUsable(candidate.title)) return candidate
         }
         return null
@@ -207,7 +208,7 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
 
     private fun movieFolder(folder: String): NameAndYear? {
         if (parseSeasonFolder(folder) != null) return null
-        return extractTitle(normalize(folder), isSceneStyle(folder)).takeIf { isUsable(it.title) }
+        return extractTitle(clean(folder), isSceneStyle(folder)).takeIf { isUsable(it.title) }
     }
 
     // endregion
@@ -246,6 +247,7 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
                 isStrong(tokens, next) ||
                 isWeak(bare(tokens[next])) ||
                 tokens[next].startsWith("(") ||
+                bare(tokens[next]) in PROMOTION_WORDS ||
                 (scene && strong != null && strong > i)
         }
         return candidates.lastOrNull { strong == null || it < strong } ?: candidates.firstOrNull()
@@ -315,6 +317,54 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
         return if (extension in VIDEO_EXTENSIONS) name.substringBeforeLast('.') else name
     }
 
+    /** Entfernt Endungen, auch doppelte, und Anhängsel von Kopien wie " (1)" oder " - Kopie". */
+    private fun stripFileExtras(name: String): String {
+        var current = stripExtension(name)
+        while (true) {
+            val shorter = COPY_SUFFIX.replace(stripExtension(current), "")
+            if (shorter == current || shorter.isBlank()) return current
+            current = shorter
+        }
+    }
+
+    /**
+     * Macht aus "Ein-langer-Name-2015" einen Namen mit Punkten. Ein einzelner Bindestrich ohne Jahr bleibt,
+     * denn er gehört meist zum Titel. Wer sonst Leerzeichen, Punkte oder Unterstriche benutzt, meint ihn auch so.
+     */
+    private fun splitHyphens(raw: String): String {
+        val quality = QUALITY_SUFFIX.find(raw)?.value.orEmpty()
+        val name = raw.removeSuffix(quality)
+        if (name.any { it == ' ' || it == '.' || it == '_' }) return raw
+        val parts = name.split('-').filter { it.isNotEmpty() }
+        val withLetters = parts.count { part -> part.any { it.isLetter() } }
+        val isSeparated = (parts.size >= 3 && withLetters >= 2) ||
+            (parts.size == 2 && withLetters >= 1 && yearOf(parts.last()) != null)
+        if (!isSeparated) return raw
+        // Der Strich in "S01E01-02" verbindet Folgen und bleibt.
+        return EPISODE_RANGE_HYPHEN.split(name).joinToString("-") { it.replace('-', '.') } + quality
+    }
+
+    private fun clean(raw: String): String = cutPromotion(normalize(raw))
+
+    /** Schneidet Werbetext aus Seitentiteln ab, zum Beispiel " - jetzt online ansehen". */
+    private fun cutPromotion(text: String): String {
+        val separators = SEPARATOR.findAll(text).toList()
+        for ((index, separator) in separators.withIndex()) {
+            val start = separator.range.last + 1
+            val end = separators.getOrNull(index + 1)?.range?.first ?: text.length
+            if (separator.range.first == 0 || !isPromotion(text.substring(start, end))) continue
+            val kept = text.substring(0, separator.range.first)
+            // Steht die Folge erst hinter der Werbung, ist sie wichtiger als ein sauberer Titel.
+            return if (findMarker(text) != null && findMarker(kept) == null) text else kept
+        }
+        return text
+    }
+
+    private fun isPromotion(text: String): Boolean {
+        val key = TitleKeys.normalize(text)
+        return key.split(' ').any { it in PROMOTION_WORDS } || PROMOTION_PHRASES.any { " $key ".contains(" $it ") }
+    }
+
     /** Macht aus Punkten und Unterstrichen Leerzeichen und räumt Klammern auf. */
     private fun normalize(raw: String): String {
         var text = raw.replace('_', ' ').replace('\u2013', '-').replace('\u2014', '-')
@@ -336,7 +386,7 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
             YEAR.matches(inner) -> " ($inner) "
             findMarker(inner) != null -> " $inner "
             isId -> " "
-            !m.value.startsWith("(") || isTechnical -> yearInside
+            !m.value.startsWith("(") || isTechnical || isPromotion(inner) -> yearInside
             else -> m.value
         }
     }
@@ -344,7 +394,7 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
     // endregion
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
 
         val VIDEO_EXTENSIONS = setOf("mkv", "mp4", "m4v", "avi", "webm", "mov", "ts")
 
@@ -359,6 +409,11 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
             """(?i)(?<![A-Za-z0-9])(?:(?:ddp|dd\+?|aac|e-?ac3|dts(?:-?hd)?(?:[ .\-]?ma)?|truehd|atmos|flac|opus|lpcm)[ .\-]?[1-8][ .][0-2]|[57]\.1)(?!\d)""",
         )
         private val CODEC = Regex("""(?i)(?<![A-Za-z0-9])([hx])[ .]?(26[45])(?!\d)""")
+
+        private val COPY_SUFFIX = Regex("""(?i)(?:\s*\(\d{1,2}\)|\s+-\s+(?:Kopie|Copy)(?:\s*\(\d{1,2}\))?)\s*$""")
+        private val QUALITY_SUFFIX = Regex("""[ ._\-]\d{3,4}[pP]$""")
+        private val EPISODE_RANGE_HYPHEN = Regex("""(?i)(?<=[ex]\d{1,3})-(?=e?\d{1,3}(?![\dp]))""")
+        private val SEPARATOR = Regex("""\s[\-|]\s|,\s""")
 
         private val YEAR = Regex("""(?:19|20)\d{2}""")
         private val YEAR_IN_PARENS = Regex("""\((?:19|20)\d{2}\)""")
@@ -419,6 +474,12 @@ class FilenameParser(private val maxYear: Int = Year.now().value + 1) {
             "director's", "directors", "director\u2019s", "extended", "final", "theatrical", "special", "uncut",
             "remastered", "anniversary",
         )
+        /** Allgemeine Wörter aus Seitentiteln. Namen bestimmter Seiten gehören nicht hierher. */
+        private val PROMOTION_WORDS = setOf(
+            "stream", "streams", "streamen", "streaming", "online", "anschauen", "ansehen", "kostenlos", "gratis",
+            "komplett", "download", "downloaden", "herunterladen",
+        )
+        private val PROMOTION_PHRASES = setOf("ganzer film", "ganze folge", "ganze folgen", "ganze serie")
         private val GENERIC_NAMES = setOf(
             "film", "filme", "movie", "movies", "video", "videos", "serie", "serien", "series", "show", "shows",
             "tv", "tv shows", "tv serien", "medien", "media", "download", "downloads", "dcim", "camera", "kamera",

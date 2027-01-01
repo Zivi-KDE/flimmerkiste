@@ -161,8 +161,9 @@ class HomeBuilderTest {
 
     @Test
     fun rowsAppearInOrder() {
-        val movie = views.first { it.kind == TitleKind.MOVIE }.title.movieFiles.first()
-        val progress = mapOf(movie.progressKey to Progress(60_000, 600_000, updatedAt = 1))
+        // Der erste Titel steht groß oben, erst der zweite braucht die Reihe.
+        val movies = views.filter { it.kind == TitleKind.MOVIE }.map { it.title.movieFiles.first() }
+        val progress = movies.associate { it.progressKey to Progress(60_000, 600_000, updatedAt = 1) }
         val home = HomeBuilder.build(views, progress, day = 0)
         assertEquals(
             listOf(RowKind.CONTINUE, RowKind.RECENT, RowKind.SERIES, RowKind.MOVIES, RowKind.GENRE),

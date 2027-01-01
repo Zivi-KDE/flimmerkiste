@@ -115,7 +115,8 @@ private fun DetailContent(
     val title = view.title
     val target = remember(title, progress) { WatchLogic.playTarget(title, progress) }
     val seasons = remember(title) { title.episodes.map { it.season }.distinct() }
-    var chosenSeason by rememberSaveable(view.id) { mutableStateOf<Int?>(null) }
+    // Geht es in einer anderen Staffel weiter, springt die Liste dorthin.
+    var chosenSeason by rememberSaveable(view.id, target?.episode?.season) { mutableStateOf<Int?>(null) }
     val season = chosenSeason?.takeIf { it in seasons } ?: target?.episode?.season ?: seasons.firstOrNull()
     val episodes = remember(title, season) { title.episodes.filter { it.season == season } }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -161,40 +162,32 @@ private fun DetailContent(
 @Composable
 private fun Header(view: TitleView) {
     val background = MaterialTheme.colorScheme.background
-    val resources = LocalContext.current.resources
     val height = (LocalConfiguration.current.screenHeightDp * 0.5f).coerceIn(240f, 520f).dp
-    val facts = listOfNotNull(
-        view.year?.toString(),
-        view.metadata?.runtimeMinutes?.let { formatRuntime(resources, it) },
-    ) + view.genres
 
-    Column {
-        Box(Modifier.fillMaxWidth().height(height)) {
-            Artwork(view.name, view.backdropUrl ?: view.posterUrl, Modifier.fillMaxSize(), showName = false)
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to background)),
-            )
-            Text(
-                text = view.name,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(horizontal = screenPadding())
-                    .semantics { heading() },
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (facts.isNotEmpty()) {
-            Text(
-                text = facts.joinToString(" · "),
-                modifier = Modifier.padding(horizontal = screenPadding(), vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    Box(Modifier.fillMaxWidth().height(height)) {
+        Artwork(
+            name = view.name,
+            imageUrl = view.backdropUrl ?: view.posterUrl,
+            modifier = Modifier.fillMaxSize(),
+            showName = false,
+            frameOf = view.title.movieFiles.firstOrNull(),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to background)),
+        )
+        Text(
+            text = view.name,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = screenPadding())
+                .semantics { heading() },
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -211,8 +204,12 @@ private fun Actions(
     val resources = LocalContext.current.resources
     val state = target?.let { progress[it.file.progressKey] }
     val isStarted = state?.isStarted == true
-    val hasHistory = view.title.files.any { progress.containsKey(it.progressKey) }
+    val isContinuing = remember(view.title, progress) { WatchLogic.continueTarget(view.title, progress) != null }
     val code = target?.episode?.let { episodeCode(resources, it) }
+    val facts = listOfNotNull(
+        view.year?.toString(),
+        view.metadata?.runtimeMinutes?.let { formatRuntime(resources, it) },
+    ) + view.genres
 
     Column(
         modifier = Modifier.padding(horizontal = screenPadding(), vertical = 8.dp),
@@ -225,9 +222,8 @@ private fun Actions(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
-                            code != null && hasHistory -> stringResource(R.string.resume_episode, code)
+                            isContinuing -> resumeLabel(target, isStarted)
                             code != null -> stringResource(R.string.play_episode, code)
-                            isStarted -> stringResource(R.string.resume)
                             else -> stringResource(R.string.play)
                         },
                     )
@@ -238,16 +234,10 @@ private fun Actions(
                     }
                 }
             }
-            val duration = state?.durationMs ?: 0L
-            if (state != null && isStarted && duration > 0) {
-                ProgressLine(state.fraction ?: 0f, Modifier.widthIn(max = 420.dp))
-                val minutes = ((duration - state.positionMs) / 60_000).toInt().coerceAtLeast(1)
-                Text(
-                    text = stringResource(R.string.minutes_left, formatRuntime(resources, minutes)),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            if (state != null) ResumeProgress(state)
+        }
+        if (facts.isNotEmpty()) {
+            Text(facts.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         view.metadata?.overview?.let { overview ->
             Text(overview, Modifier.widthIn(max = 720.dp), style = MaterialTheme.typography.bodyLarge)
@@ -352,9 +342,11 @@ private fun EpisodeRow(
         Box(Modifier.width(if (isWideScreen()) 190.dp else 124.dp).clip(CardShape)) {
             Artwork(
                 name = "${view.name} $number",
-                imageUrl = TmdbImages.still(info?.stillPath) ?: view.backdropUrl,
+                imageUrl = TmdbImages.still(info?.stillPath),
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 showName = false,
+                frameOf = episode.file,
+                fallbackUrl = view.backdropUrl ?: view.posterUrl,
             )
             progress?.fraction?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter)) }
         }

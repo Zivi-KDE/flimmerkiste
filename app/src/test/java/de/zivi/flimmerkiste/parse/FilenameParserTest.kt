@@ -117,6 +117,78 @@ class FilenameParserTest {
     fun movieWithEpisodeWordAndYear() =
         check(movie("Die Reise Episode 4", 1977), "Die Reise Episode 4 (1977).mkv")
 
+    // Bindestriche statt Leerzeichen
+
+    @Test
+    fun hyphensAsSeparators() =
+        check(movie("Nebel part two", 2011), "Nebel-part-two-2011.mp4")
+
+    @Test
+    fun hyphensAsSeparatorsWithQuality() =
+        check(movie("Nebel part two", 2011), "Nebel-part-two-2011_720p.mp4")
+
+    @Test
+    fun hyphensAsSeparatorsWithPromotion() =
+        check(movie("Nebel part two", 2011), "Nebel-part-two-2011-stream-online.mp4")
+
+    @Test
+    fun singleHyphenBeforeYearSeparates() = check(movie("Talfahrt", 2015), "Talfahrt-2015.mkv")
+
+    @Test
+    fun hyphensStayInOrdinaryNames() =
+        check(movie("Nord-Wind und Ost-West-Fahrt", 2002), "Nord-Wind und Ost-West-Fahrt (2002).mkv")
+
+    @Test
+    fun hyphensInEpisodeNames() {
+        check(episode("Winter licht", 1, 2, title = "Das Tor"), "Winter-licht-S01E02-Das-Tor.mkv")
+        check(episode("Winter licht", 1, 1, end = 2), "Winter-licht-S01E01-02.mkv")
+    }
+
+    // Werbetext und Anhängsel
+
+    @Test
+    fun promotionAfterDashIsCut() {
+        check(movie("Wilde Hasen 3 - Der Film"), "Wilde Hasen 3 - Der Film - Serie komplett streamen, F\u2026.mp4")
+        check(movie("Wilde Hasen 3 - Der Film"), "Wilde Hasen 3 - Der Film - Serie komplett streamen, Folge 3.mp4")
+    }
+
+    @Test
+    fun otherPromotionIsCut() {
+        check(movie("Talfahrt"), "Talfahrt | jetzt kostenlos ansehen.mp4")
+        check(movie("Talfahrt"), "Talfahrt - Ganzer Film.mp4")
+        check(movie("Talfahrt", 2015), "Talfahrt (2015) - Download.mp4")
+        check(movie("Talfahrt"), "Talfahrt (online anschauen).mp4")
+    }
+
+    @Test
+    fun titleMadeOfPromotionWordStays() {
+        check(movie("Online"), "Online.mkv")
+        check(movie("Stream", 2020), "Stream (2020).mkv")
+        check(movie("Download - Der Film"), "Download - Der Film.mkv")
+    }
+
+    @Test
+    fun episodeBehindPromotionIsKept() {
+        val parsed = parser.parse("Winterlicht - jetzt streamen - S01E02.mkv")
+        assertEquals(1 to 2, parsed.season to parsed.episode)
+        check(episode("Winterlicht", 1, 2), "Winterlicht - S01E02 - online ansehen.mkv")
+    }
+
+    @Test
+    fun copySuffixesAreRemoved() {
+        check(movie("Talfahrt", 2015), "Talfahrt (2015) (1).mkv")
+        check(movie("Talfahrt"), "Talfahrt - Kopie.mkv")
+        check(movie("Talfahrt"), "Talfahrt - Kopie (2).mkv")
+        check(movie("Das kleine Haus"), "Das kleine Haus_720p.mp4")
+        check(episode("Winterlicht", 1, 2), "Winterlicht S01E02 (1).mkv")
+    }
+
+    @Test
+    fun doubleExtensionIsRemoved() {
+        check(movie("Talfahrt"), "Talfahrt.mp4.mkv")
+        check(movie("Talfahrt"), "Talfahrt.mp4 (1).mp4")
+    }
+
     // Jahreszahlen im Titel
 
     @Test
