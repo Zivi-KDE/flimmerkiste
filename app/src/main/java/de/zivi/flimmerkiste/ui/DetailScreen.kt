@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -278,6 +279,8 @@ private fun SeasonPicker(
 ) {
     Column(Modifier.padding(top = 8.dp)) {
         LazyRow(
+            // Bei vielen Staffeln stünde die gewählte sonst außerhalb des Bildes.
+            state = rememberLazyListState(seasons.indexOf(selected).coerceAtLeast(0)),
             contentPadding = PaddingValues(horizontal = screenPadding()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

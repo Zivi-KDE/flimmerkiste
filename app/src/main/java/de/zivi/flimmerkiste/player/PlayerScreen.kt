@@ -88,6 +88,8 @@ fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Uni
     var showTracks by remember { mutableStateOf(false) }
     // Zählt Berührungen, damit die Bedienung danach wieder die volle Zeit sichtbar bleibt.
     var touches by remember { mutableIntStateOf(0) }
+    // Auch ein Finger, der auf dem Regler stillhält, lässt die Bedienung stehen.
+    var isDragging by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<Int?>(null) }
     val accessibility = LocalAccessibilityManager.current
     val isWaiting = session.countdown != null || session.problem != null
@@ -103,8 +105,8 @@ fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Uni
     LaunchedEffect(session.isPlaying, session.isBuffering) {
         if (!session.isPlaying && !session.isBuffering) showControls = true
     }
-    LaunchedEffect(showControls, showTracks, session.isPlaying, touches) {
-        if (showControls && !showTracks && session.isPlaying) {
+    LaunchedEffect(showControls, showTracks, session.isPlaying, touches, isDragging) {
+        if (showControls && !showTracks && !isDragging && session.isPlaying) {
             val timeout = accessibility?.calculateRecommendedTimeoutMillis(
                 originalTimeoutMillis = HIDE_AFTER_MS,
                 containsIcons = true,
@@ -185,6 +187,7 @@ fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Uni
                         onClose = onClose,
                         onStep = step,
                         onTouch = { touches++ },
+                        onDragging = { isDragging = it },
                         onTracks = { showTracks = true },
                         onPip = onPip.takeIf { pip.isSupported },
                     )
@@ -248,6 +251,7 @@ private fun Controls(
     onClose: () -> Unit,
     onStep: (forward: Boolean) -> Unit,
     onTouch: () -> Unit,
+    onDragging: (Boolean) -> Unit,
     onTracks: () -> Unit,
     /** null, wenn das Gerät kein kleines Fenster kann. */
     onPip: (() -> Unit)?,
@@ -305,9 +309,10 @@ private fun Controls(
                     modifier = Modifier.size(80.dp),
                 ) {
                     Icon(
-                        painterResource(if (session.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        // Bei einem Anruf ruht die Wiedergabe nur. Ein Tipp hält sie dann an, also steht hier Pause.
+                        painterResource(if (session.willPlay) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = stringResource(
-                            if (session.isPlaying) R.string.player_pause else R.string.player_play,
+                            if (session.willPlay) R.string.player_pause else R.string.player_play,
                         ),
                         modifier = Modifier.size(60.dp),
                     )
@@ -315,7 +320,7 @@ private fun Controls(
             }
             StepButton(R.drawable.ic_forward, R.string.player_forward, onClick = { onStep(true) })
         }
-        Timeline(session, onTouch)
+        Timeline(session, onTouch, onDragging)
     }
 }
 
@@ -335,7 +340,9 @@ private fun StepButton(icon: Int, label: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit) {
+private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit, onDragging: (Boolean) -> Unit) {
+    // Verschwindet der Regler mitten im Ziehen, etwa am Ende der Folge, kommt das Loslassen hier nicht mehr an.
+    DisposableEffect(Unit) { onDispose { onDragging(false) } }
     // Während des Ziehens zählt der Finger, nicht die laufende Wiedergabe.
     var dragged by remember { mutableStateOf<Float?>(null) }
     val duration = session.durationMs
@@ -361,6 +368,7 @@ private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit) {
                 value = shown.coerceIn(0L, duration).toFloat(),
                 onValueChange = {
                     dragged = it
+                    onDragging(true)
                     onTouch()
                 },
                 modifier = Modifier
@@ -373,6 +381,7 @@ private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit) {
                 onValueChangeFinished = {
                     dragged?.let { session.seekTo(it.toLong()) }
                     dragged = null
+                    onDragging(false)
                 },
             )
             Text(formatTime(duration), style = MaterialTheme.typography.bodyMedium)

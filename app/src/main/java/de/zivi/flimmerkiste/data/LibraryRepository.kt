@@ -51,6 +51,12 @@ class LibraryRepository(
     @Volatile
     private var pendingFiles: Map<String, CopyCheck.Pending> = emptyMap()
 
+    /** Ob beim letzten Einlesen Downloads mit vorläufigem Namen oder ohne Inhalt übergangen wurden. */
+    @Volatile
+    private var hasUnfinished = false
+
+    private val isWaiting: Boolean get() = pendingFiles.isNotEmpty() || hasUnfinished
+
     /** Nur solange die App zu sehen ist, wird auf wachsende Dateien gewartet. */
     @Volatile
     private var isForeground = false
@@ -73,7 +79,7 @@ class LibraryRepository(
                 } finally {
                     mutableScan.value = ScanStatus()
                 }
-                pendingFiles.isEmpty()
+                !isWaiting
             }
             if (!isComplete) scheduleFollowUp()
         }
@@ -88,7 +94,7 @@ class LibraryRepository(
         when {
             scanJob?.isActive == true -> Unit
             System.currentTimeMillis() - lastScanAt > STALE_MS -> rescan()
-            pendingFiles.isNotEmpty() -> scheduleFollowUp()
+            isWaiting -> scheduleFollowUp()
         }
     }
 
@@ -120,6 +126,7 @@ class LibraryRepository(
         val unavailable = LinkedHashSet<String>()
         val now = System.currentTimeMillis()
         val pending = HashMap<String, CopyCheck.Pending>()
+        var unfinished = false
 
         for (folder in folders) {
             val before = files.size
@@ -131,18 +138,19 @@ class LibraryRepository(
                 kept += old.files.filter { it.tree == folder.uri }
                 continue
             }
+            if (result.hasUnfinished) unfinished = true
             val isFirstScan = folder.uri !in old.scannedTrees
             for (found in result.files) {
                 if (found.id in files || found.id in pending) continue
-                val unfinished = CopyCheck.check(
+                val growing = CopyCheck.check(
                     size = found.size,
                     modified = found.modified,
                     knownSize = oldById[found.id]?.size,
                     pending = pendingFiles[found.id],
                     now = System.currentTimeMillis(),
                 )
-                if (unfinished != null) {
-                    pending[found.id] = unfinished
+                if (growing != null) {
+                    pending[found.id] = growing
                     continue
                 }
                 files[found.id] = toVideoFile(found, folder, oldById[found.id], old.parserVersion, isFirstScan, now)
@@ -154,6 +162,7 @@ class LibraryRepository(
         // Dateien aus gerade nicht lesbaren Ordnern bleiben gemerkt, sofern sie nicht anderswo gefunden wurden.
         for (file in kept) files.putIfAbsent(file.id, file)
         pendingFiles = pending
+        hasUnfinished = unfinished
 
         store.update { current ->
             Library(

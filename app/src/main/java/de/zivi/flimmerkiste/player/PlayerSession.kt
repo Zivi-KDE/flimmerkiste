@@ -15,6 +15,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -57,6 +58,9 @@ data class TrackOption(
 /**
  * Steuert den ExoPlayer und stellt seinen Zustand für die Oberfläche bereit.
  * Alle Aufrufe kommen aus dem Hauptthread.
+ *
+ * Beim Sperren und Verlassen gibt [onStop] den Player frei. Datei, Stelle, Pause oder Wiedergabe, Spurwahl und
+ * "ohne Ton" merkt sich die Session, damit [onStart] genau dort weitermacht.
  */
 class PlayerSession(
     private val context: Context,
@@ -104,7 +108,8 @@ class PlayerSession(
     val currentFileId: String get() = fileId
 
     /** Ob die Wiedergabe läuft oder von selbst beginnt, sobald genug geladen ist. */
-    private var willPlay by mutableStateOf(false)
+    var willPlay by mutableStateOf(false)
+        private set
     private var videoSize by mutableStateOf(VideoSize.UNKNOWN)
 
     private val subtitleCache = SubtitleCache(context)
@@ -112,14 +117,29 @@ class PlayerSession(
     private var current: VideoFile? = null
     private var isOpened = false
     private var wasReady = false
+
+    /** Ob die nächste Datei gleich spielt. Gilt nur, bis sie an den Player übergeben ist. */
     private var playWhenOpened = true
+
+    /** Ob der Player die Datei schon hat. Vorher werden noch Untertitel und Sprungstellen vorbereitet. */
+    private var isHandedOver = false
+
+    /** Einmal "Ohne Ton ansehen" gilt, bis der Player geschlossen wird. */
     private var ignoreMissingAudio = false
 
     /** Stand beim Öffnen. Ohne Springen darf ihn keine frühere Stelle ersetzen. 0 nach "Von vorn". */
     private var savedPositionMs = 0L
 
-    /** Stelle beim letzten [onStop]. Gespeichert wird in den ersten Sekunden noch nichts, zurück soll es trotzdem. */
-    private var reopenAtMs: Long? = null
+    private class ResumePoint(val fileId: String, val positionMs: Long)
+
+    /** Stelle beim letzten [onStop]. Gilt, bis die Datei wieder bereit ist. */
+    private var resumePoint: ResumePoint? = null
+
+    /** Stelle, an der die Datei gerade geöffnet wird. null, sobald sie bereit ist. */
+    private var openingAtMs: Long? = null
+
+    /** Spurwahl beim letzten [onStop], denn der nächste Player beginnt sonst mit den Vorgaben. */
+    private var trackParameters: TrackSelectionParameters? = null
     private var tickJob: Job? = null
     private var loadJob: Job? = null
     private var countdownJob: Job? = null
@@ -162,9 +182,8 @@ class PlayerSession(
             true,
         )
         exoPlayer.setHandleAudioBecomingNoisy(true)
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguage("de")
-            .build()
+        exoPlayer.trackSelectionParameters = trackParameters
+            ?: exoPlayer.trackSelectionParameters.buildUpon().setPreferredAudioLanguage("de").build()
         exoPlayer.addListener(listener)
         player = exoPlayer
         willPlay = playWhenOpened
@@ -199,11 +218,28 @@ class PlayerSession(
             // Beim Zurückkehren geht es mit der nächsten Folge weiter, aber erst auf Knopfdruck.
             fileId = upcoming.file.id
             playWhenOpened = false
+            resumePoint = null
         } else {
-            playWhenOpened =
-                !staysPaused && exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED
-            if (isOpened && exoPlayer.isCurrentMediaItemSeekable) reopenAtMs = exoPlayer.currentPosition
+            // Vor der Übergabe weiß der Player noch nicht, ob er spielen soll. Dann gilt weiter die alte Absicht.
+            if (isHandedOver) {
+                playWhenOpened = exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED
+            }
+            if (staysPaused) playWhenOpened = false
+            val position = if (isOpened) {
+                WatchLogic.positionToRemember(
+                    canSeek = exoPlayer.isCurrentMediaItemSeekable,
+                    savedMs = savedPositionMs,
+                    positionMs = exoPlayer.currentPosition,
+                )
+            } else {
+                openingAtMs
+            }
+            // Ohne neue Stelle bleibt die vorige stehen, etwa wenn zweimal kurz hintereinander gesperrt wird.
+            if (position != null) resumePoint = ResumePoint(fileId, position)
         }
+        trackParameters = exoPlayer.trackSelectionParameters
+        isHandedOver = false
+        openingAtMs = null
         willPlay = false
         cancelCountdown()
         tickJob?.cancel()
@@ -227,17 +263,22 @@ class PlayerSession(
         hideNotice()
         hasSearched = false
         found = null
-        chosenAudio = null
-        chosenText = null
-        restoresTracks = false
+        // Nach dem Entsperren ist es dieselbe Datei. Dann gilt die Auswahl von Hand weiter.
+        val isSameFile = current?.id == file.id
+        if (!isSameFile) {
+            chosenAudio = null
+            chosenText = null
+        }
+        restoresTracks = isSameFile
         durationSource = null
         fileFacts = null
+        isHandedOver = false
+        openingAtMs = null
         isOpened = false
         wasReady = false
         isBuffering = true
         willPlay = playWhenOpened
         problem = null
-        ignoreMissingAudio = false
         audioTracks = emptyList()
         textTracks = emptyList()
         current = file
@@ -245,10 +286,10 @@ class PlayerSession(
         updateHeadings(file)
 
         val saved = container.progress.load()[file.progressKey]
-        savedPositionMs = if (startOver) 0L else saved?.positionMs ?: 0L
-        val start = ((reopenAtMs ?: savedPositionMs) - RESUME_REWIND_MS).coerceAtLeast(0L)
-        reopenAtMs = null
-        startOver = false
+        val remembered = resumePoint?.takeIf { it.fileId == file.id }?.positionMs
+        savedPositionMs = WatchLogic.positionToOpen(remembered, startOver, saved?.positionMs)
+        openingAtMs = savedPositionMs
+        val start = (savedPositionMs - RESUME_REWIND_MS).coerceAtLeast(0L)
         positionMs = start
         durationMs = saved?.durationMs ?: 0L
 
@@ -257,18 +298,23 @@ class PlayerSession(
                 .setMimeType(MimeTypes.APPLICATION_SUBRIP)
                 .setLanguage(prepared.source.language)
                 .setLabel(subtitleLabel(prepared.source.language, prepared.source.forced, prepared.source.name))
+                // Damit zeigt der Player Untertitel für fremdsprachige Stellen von selbst.
+                .setSelectionFlags(if (prepared.source.forced) C.SELECTION_FLAG_FORCED else 0)
                 .build()
         }
         // Nur Dateien ohne brauchbares Verzeichnis bekommen eigene Sprungstellen. Alles andere läuft wie gewohnt.
         found = container.seekIndexes.get(file)
         val exoPlayer = player ?: return
         // Eine Auswahl von Hand gilt nur für die eine Datei. Die bevorzugte Sprache bleibt bestehen.
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-            .clearOverrides()
-            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
-            .build()
+        if (!isSameFile) {
+            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                .clearOverrides()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                .build()
+        }
         exoPlayer.setMediaSource(mediaSource(file), start)
         exoPlayer.playWhenReady = playWhenOpened
+        isHandedOver = true
         playWhenOpened = true
         exoPlayer.prepare()
     }
@@ -326,6 +372,7 @@ class PlayerSession(
         hideNotice()
         // Bleibt die Datei wider Erwarten nicht springbar, darf der Neustart von vorn nichts überschreiben.
         savedPositionMs = maxOf(savedPositionMs, position)
+        openingAtMs = start
         isOpened = false
         wasReady = false
         restoresTracks = true
@@ -371,14 +418,23 @@ class PlayerSession(
     fun resume(): Boolean {
         val exoPlayer = player ?: return false
         if (problem != null || countdown != null || exoPlayer.playbackState == Player.STATE_ENDED) return false
-        if (isOpened) exoPlayer.play()
+        if (isHandedOver) {
+            exoPlayer.play()
+        } else {
+            playWhenOpened = true
+            willPlay = true
+        }
         return true
     }
 
     fun togglePlay() {
         val exoPlayer = player ?: return
         cancelCountdown()
-        if (exoPlayer.playbackState == Player.STATE_ENDED) {
+        if (!isHandedOver) {
+            // Die Datei wird noch vorbereitet. Die Entscheidung gilt, sobald der Player sie bekommt.
+            playWhenOpened = !playWhenOpened
+            willPlay = playWhenOpened
+        } else if (exoPlayer.playbackState == Player.STATE_ENDED) {
             // Ganz gesehen und neu gestartet: Ab hier zählt nur noch der neue Durchlauf.
             savedPositionMs = 0L
             exoPlayer.seekTo(0)
@@ -414,7 +470,9 @@ class PlayerSession(
             return
         }
         val upper = playerDuration(exoPlayer) ?: durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
-        exoPlayer.seekTo(targetMs.coerceIn(0L, upper))
+        val target = targetMs.coerceIn(0L, upper)
+        exoPlayer.seekTo(target)
+        if (isHandedOver && openingAtMs != null) openingAtMs = target
         updatePosition()
     }
 
@@ -442,7 +500,11 @@ class PlayerSession(
         // Ganz anhalten: So kann die alte Datei keine Position mehr melden, während die neue vorbereitet wird.
         player?.stop()
         isOpened = false
-        reopenAtMs = null
+        isHandedOver = false
+        openingAtMs = null
+        resumePoint = null
+        startOver = false
+        fileId = upcoming.file.id
         playWhenOpened = true
         willPlay = true
         loadJob?.cancel()
@@ -583,7 +645,12 @@ class PlayerSession(
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             this@PlayerSession.isPlaying = isPlaying
-            if (isPlaying) willPlay = true else save()
+            if (isPlaying) {
+                willPlay = true
+            } else if (player?.playbackState != Player.STATE_BUFFERING) {
+                // Beim Springen lädt der Player. Wer den Regler nur kurz ans Ende zieht, hat den Film nicht gesehen.
+                save()
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -600,6 +667,10 @@ class PlayerSession(
             when (playbackState) {
                 Player.STATE_READY -> {
                     isOpened = true
+                    // Erst jetzt ist die Stelle erreicht. Wer vorher sperrt, soll sie nicht verlieren.
+                    startOver = false
+                    resumePoint = null
+                    openingAtMs = null
                     updatePosition()
                     if (!wasReady) {
                         wasReady = true

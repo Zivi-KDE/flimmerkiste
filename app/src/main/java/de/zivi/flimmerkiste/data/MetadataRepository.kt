@@ -28,11 +28,12 @@ class MetadataRepository(
 
     /** Ergänzt fehlende Angaben. Darf jederzeit abgebrochen und neu gestartet werden. */
     suspend fun refresh(titles: List<MediaTitle>) {
-        val known = store.load()
+        val known = store.update { FetchRules.adoptEntries(it, titles) }
         val now = System.currentTimeMillis()
         val missing = titles.filter { FetchRules.needsFetch(it, known[it.id], now) }.sortedByDescending { it.addedAt }
         mutableStatus.value = MetadataStatus.Idle
         if (missing.isEmpty()) return
+        var hasSkipped = false
         try {
             missing.forEachIndexed { index, title ->
                 mutableStatus.value = MetadataStatus.Running(index, missing.size)
@@ -41,10 +42,13 @@ class MetadataRepository(
                 } catch (e: TmdbException) {
                     // Ein einzelner Aussetzer hält den Rest nicht auf.
                     if (e.problem != TmdbProblem.SERVER) throw e
+                    hasSkipped = true
                 }
                 if (index % SAVE_EVERY == SAVE_EVERY - 1) store.flush()
             }
-            mutableStatus.value = MetadataStatus.Idle
+            // Die Meldung ist sichtbar, und beim nächsten Öffnen der App wird das Übergangene noch einmal versucht.
+            mutableStatus.value =
+                if (hasSkipped) MetadataStatus.Failed(TmdbProblem.SERVER) else MetadataStatus.Idle
         } catch (e: TmdbException) {
             mutableStatus.value =
                 if (e.problem == TmdbProblem.NO_KEY) MetadataStatus.Idle else MetadataStatus.Failed(e.problem)

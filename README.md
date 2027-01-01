@@ -93,7 +93,7 @@ Aus demselben Grund lässt sich eine selbst gebaute APK nicht über eine Fassung
 ### Gerätetest
 
 Der Gerätetest bedient die App auf einem Emulator bei GitHub. Er läuft nur auf Knopfdruck unter **Actions → Gerätetest → Run
-workflow**, dauert etwa 30 bis 40 Minuten und benutzt selbst erzeugte Testvideos.
+workflow**, dauert etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Einrichten
 

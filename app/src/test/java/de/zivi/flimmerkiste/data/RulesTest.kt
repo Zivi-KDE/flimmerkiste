@@ -59,6 +59,28 @@ class FetchRulesTest {
     }
 
     @Test
+    fun seriesKeepsItsMatchWhenAYearAppears() {
+        val before = title("Winterlicht S01E01.mkv")
+        val after = title("Winterlicht S01E01.mkv", "Winterlicht (2019) S01E02.mkv")
+        val chosen = Metadata(tmdbId = 7, manual = true)
+        val adopted = FetchRules.adoptEntries(mapOf(before.id to chosen), listOf(after))
+        assertEquals(chosen, adopted[after.id])
+
+        val own = mapOf(before.id to chosen, after.id to Metadata(tmdbId = 8))
+        assertEquals(own, FetchRules.adoptEntries(own, listOf(after)))
+    }
+
+    @Test
+    fun missesAndEntriesStillInUseAreNotAdopted() {
+        val before = title("Winterlicht S01E01.mkv")
+        val after = title("Winterlicht (2019) S01E02.mkv")
+        val miss = mapOf(before.id to Metadata(fetchedAt = 1))
+        assertEquals(miss, FetchRules.adoptEntries(miss, listOf(after)))
+        val used = mapOf(before.id to Metadata(tmdbId = 7))
+        assertEquals(used, FetchRules.adoptEntries(used, listOf(before, after)))
+    }
+
+    @Test
     fun missesAreRetriedLaterOrAfterBetterRules() {
         val miss = Metadata(fetchedAt = now - hour, searchVersion = FetchRules.SEARCH_VERSION)
         assertFalse(FetchRules.needsFetch(movie, miss, now))
@@ -104,6 +126,18 @@ class CopyCheckTest {
         assertFalse(CopyCheck.hasPartialName("Talfahrt.mp4", setOf("talfahrt.mp4", "nebel.mp4.part")))
         assertFalse(CopyCheck.hasPartialName("Der.letzte.Part.mkv", emptySet()))
     }
+
+    @Test
+    fun recognizesRunningDownloads() {
+        val extensions = FilenameParser.VIDEO_EXTENSIONS
+        assertTrue(CopyCheck.isPartialVideo("Talfahrt.MP4.part", extensions))
+        assertFalse(CopyCheck.isPartialVideo("Talfahrt.mp4", extensions))
+        assertFalse(CopyCheck.isPartialVideo("Brief.pdf.part", extensions))
+        assertTrue(CopyCheck.isStillGrowing(modified = now - 60_000, now = now))
+        // Ein vergessener Rest darf die App nicht dauernd beschäftigen.
+        assertFalse(CopyCheck.isStillGrowing(modified = now - 3_600_000, now = now))
+        assertFalse(CopyCheck.isStillGrowing(modified = 0, now = now))
+    }
 }
 
 class SavedPositionTest {
@@ -117,6 +151,32 @@ class SavedPositionTest {
     fun startingOverOrSeekableFilesSaveAsUsual() {
         assertFalse(WatchLogic.keepsSavedPosition(canSeek = false, savedMs = 0, positionMs = 30_000))
         assertFalse(WatchLogic.keepsSavedPosition(canSeek = true, savedMs = 600_000, positionMs = 30_000))
+    }
+
+    /** Was nach dem Entsperren gilt, wenn vorher [positionMs] erreicht und [saved] gespeichert war. */
+    private fun afterUnlock(saved: Progress, positionMs: Long, canSeek: Boolean = true): Long {
+        val stored = WatchLogic.advance(saved, positionMs, 600_000, at = saved.updatedAt + 1)
+        val remembered = WatchLogic.positionToRemember(canSeek, saved.positionMs, positionMs)
+        return WatchLogic.positionToOpen(remembered, startOver = false, savedMs = stored?.positionMs)
+    }
+
+    @Test
+    fun unlockingContinuesAtTheSamePlace() {
+        val saved = Progress(300_000, 600_000, updatedAt = 1)
+        assertEquals(400_000L, afterUnlock(saved, 400_000))
+        // Kurz vor Schluss ist "gesehen" mit Stelle 0 gespeichert.
+        assertEquals(590_000L, afterUnlock(saved, 590_000))
+        // Nach "Von vorn" ist in den ersten Sekunden noch der alte Stand gespeichert.
+        assertEquals(5_000L, afterUnlock(saved, 5_000))
+        // Ohne Springen beginnt die Datei vorn. Dann zählt weiter die Stelle, die noch nicht erreicht ist.
+        assertEquals(300_000L, afterUnlock(saved, 5_000, canSeek = false))
+    }
+
+    @Test
+    fun openingWithoutMemoryUsesTheSavedPosition() {
+        assertEquals(300_000L, WatchLogic.positionToOpen(null, startOver = false, savedMs = 300_000))
+        assertEquals(0L, WatchLogic.positionToOpen(null, startOver = true, savedMs = 300_000))
+        assertEquals(0L, WatchLogic.positionToOpen(null, startOver = false, savedMs = null))
     }
 
     @Test
