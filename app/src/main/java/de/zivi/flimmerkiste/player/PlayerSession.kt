@@ -53,6 +53,8 @@ data class TrackOption(
     val group: TrackGroup,
     val index: Int,
     val language: String?,
+    /** Erzwungene Untertitel aus einer `.srt` neben dem Video. */
+    val isForcedFile: Boolean,
 )
 
 /**
@@ -163,6 +165,9 @@ class PlayerSession(
     private var chosenText: Int? = null
     private var restoresTracks = false
 
+    /** Ob die App die laufenden Untertitel nach [ForcedTextRules] selbst gewählt hat. */
+    private var hasPickedText = false
+
     /** Woher [durationMs] kommt, wenn der Player keine Dauer kennt. */
     private var durationSource: Int? = null
     private var fileFacts: FileFacts? = null
@@ -268,6 +273,7 @@ class PlayerSession(
         if (!isSameFile) {
             chosenAudio = null
             chosenText = null
+            hasPickedText = false
         }
         restoresTracks = isSameFile
         durationSource = null
@@ -293,8 +299,9 @@ class PlayerSession(
         positionMs = start
         durationMs = saved?.durationMs ?: 0L
 
-        subtitles = subtitleCache.prepare(file.subtitles).map { prepared ->
+        subtitles = subtitleCache.prepare(file.subtitles).mapIndexed { index, prepared ->
             MediaItem.SubtitleConfiguration.Builder(prepared.uri)
+                .setId("$SUBTITLE_FILE_ID$index")
                 .setMimeType(MimeTypes.APPLICATION_SUBRIP)
                 .setLanguage(prepared.source.language)
                 .setLabel(subtitleLabel(prepared.source.language, prepared.source.forced, prepared.source.name))
@@ -531,6 +538,7 @@ class PlayerSession(
     /** null schaltet die Untertitel aus. */
     fun selectText(option: TrackOption?) {
         chosenText = option?.let { textTracks.indexOf(it) }
+        hasPickedText = false
         if (option != null) {
             select(option, C.TRACK_TYPE_TEXT)
             return
@@ -549,6 +557,33 @@ class PlayerSession(
         val text = chosenText?.let { textTracks.getOrNull(it) }
         if (audio != null && !audio.selected) select(audio, C.TRACK_TYPE_AUDIO)
         if (text != null && !text.selected) select(text, C.TRACK_TYPE_TEXT)
+    }
+
+    /**
+     * Wählt erzwungene Untertitel, wenn die Tonspur keine Sprache nennt. Die bevorzugte Sprache bleibt dabei
+     * unverändert, sonst liefen bei der nächsten Folge ganz normale Untertitel mit.
+     */
+    private fun pickForcedText() {
+        val exoPlayer = player ?: return
+        val audio = audioTracks.firstOrNull { it.selected } ?: return
+        val parameters = exoPlayer.trackSelectionParameters
+        if (hasPickedText && !ForcedTextRules.isUnnamed(audio.language)) {
+            // Jemand hat zu einer Tonspur mit Sprache gewechselt. Dann entscheidet wieder der Player.
+            hasPickedText = false
+            exoPlayer.trackSelectionParameters = parameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
+            return
+        }
+        val index = ForcedTextRules.pick(
+            audioLanguage = audio.language,
+            texts = textTracks.map { ForcedTextRules.Text(it.language, it.isForcedFile, it.supported, it.selected) },
+            // "Aus" schaltet die ganze Art ab. Das übersteht auch das Sperren.
+            isDecidedByHand = chosenText != null || C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes,
+        ) ?: return
+        val option = textTracks[index]
+        hasPickedText = true
+        exoPlayer.trackSelectionParameters = parameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(option.group, option.index))
+            .build()
     }
 
     private fun select(option: TrackOption, type: Int) {
@@ -686,6 +721,7 @@ class PlayerSession(
             audioTracks = options(tracks, C.TRACK_TYPE_AUDIO)
             textTracks = options(tracks, C.TRACK_TYPE_TEXT)
             if (restoresTracks && !tracks.isEmpty) restoreTracks()
+            pickForcedText()
             checkFormats(tracks)
         }
 
@@ -896,6 +932,9 @@ class PlayerSession(
                     group = group.mediaTrackGroup,
                     index = index,
                     language = format.language,
+                    // Der Player setzt vor die Kennung noch eine Nummer.
+                    isForcedFile = format.id?.contains(SUBTITLE_FILE_ID) == true &&
+                        format.selectionFlags and C.SELECTION_FLAG_FORCED != 0,
                 )
             }
         }
@@ -969,6 +1008,9 @@ class PlayerSession(
         private const val RESUME_REWIND_MS = 2_000L
         private const val COUNTDOWN_SECONDS = 10
         private const val NOTICE_MS = 4_000L
+
+        /** Daran sind Untertitel aus einer Datei neben dem Video zu erkennen. */
+        private const val SUBTITLE_FILE_ID = "srt-datei-"
 
         /** Formate, für die die App selbst Sprungstellen bauen kann. */
         private val INDEXED_KINDS = setOf(

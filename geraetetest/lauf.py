@@ -210,6 +210,32 @@ def sperren_im_kleinen_fenster(film):
     adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); warte_ton(); halte_an(); nachher, _ = stelle()
     pruefe(f"Sperren im kleinen Fenster: Stand gespeichert ({vorher} s auf {nachher} s)", vorher + 8 <= nachher <= vorher + 90)
 
+def gewaehlte_spuren():
+    """Beschriftungen aller im offenen Dialog gewählten Zeilen. Der Text steht je nach Android in der Zeile oder darin."""
+    texte = set()
+    for _ in range(3):
+        ks = knoten()
+        for zeile in (k for k in ks if k.get("checked") == "true"):
+            a, b, c, d = map(int, re.findall(r"\d+", zeile["bounds"]))
+            for k in ks:
+                if k.get("text") and a <= mitte(k)[0] <= c and b <= mitte(k)[1] <= d: texte.add(k["text"])
+        adb("shell", "input", "swipe", "1200", "650", "1200", "450", "400"); time.sleep(1)
+    for _ in range(3): adb("shell", "input", "swipe", "1200", "450", "1200", "750", "400"); time.sleep(1)
+    return texte
+
+def erzwungene_untertitel(film):
+    """Die Tonspur nennt keine Sprache. Untertitel starten von selbst, und "Aus" bleibt auch nach dem Sperren aus."""
+    adb("shell", "am", "force-stop", PAKET); start()
+    reiter("Filme"); tippe(film); tippe("^Abspielen$"); warte_ton()
+    pruefe("Erzwungene Untertitel: anhalten", halte_an()); tippe("^Tonspur und Untertitel$"); bild("16q-erzwungen")
+    gewaehlt = gewaehlte_spuren()
+    pruefe(f"Erzwungene Untertitel: deutsche sind gewählt {gewaehlt}", any(t.startswith("Deutsch (nur") for t in gewaehlt))
+    pruefe("Erzwungene Untertitel: Aus ist nicht gewählt", "Aus" not in gewaehlt)
+    tippe("^Aus$"); tippe("^Schließen$"); sperre("Erzwungene Untertitel"); entsperre()
+    pruefe("Erzwungene Untertitel: nach dem Sperren anhalten", halte_an()); tippe("^Tonspur und Untertitel$"); bild("16r-erzwungen-aus")
+    gewaehlt = gewaehlte_spuren(); pruefe(f"Erzwungene Untertitel: Aus bleibt nach dem Sperren {gewaehlt}", "Aus" in gewaehlt)
+    tippe("^Schließen$")
+
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c"); start()
 pruefe("Willkommen erscheint", warte("Willkommen")); bild("01-willkommen")
@@ -278,6 +304,7 @@ kleines_fenster("Steinmeer")
 # Beide Filme stehen nach den Prüfungen oben etwa in der Mitte.
 sperren_im_player("Kupferwald")
 sperren_im_kleinen_fenster("Glasbucht")
+erzwungene_untertitel("Moorbahn")
 adb("shell", "am", "force-stop", PAKET); start()
 reiter("Filme"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()
