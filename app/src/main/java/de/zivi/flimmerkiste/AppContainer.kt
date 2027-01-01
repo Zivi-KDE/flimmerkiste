@@ -25,6 +25,9 @@ import de.zivi.flimmerkiste.data.TitleView
 import de.zivi.flimmerkiste.data.TmdbClient
 import de.zivi.flimmerkiste.parse.FilenameParser
 import de.zivi.flimmerkiste.player.SeekIndexCache
+import de.zivi.flimmerkiste.skip.SkipKind
+import de.zivi.flimmerkiste.skip.SkipMark
+import de.zivi.flimmerkiste.skip.SkipRepository
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -80,6 +83,16 @@ class AppContainer(private val context: Context) {
     /** Sprungstellen für Dateien, die selbst keine brauchbaren enthalten. */
     val seekIndexes = SeekIndexCache(context.contentResolver, File(context.cacheDir, "sprungstellen"))
 
+    /** Intro, Rückblick und Abspann. */
+    val skips = SkipRepository(
+        context,
+        JsonStore(
+            File(directory, "ueberspringen.json"),
+            MapSerializer(String.serializer(), MapSerializer(SkipKind.serializer(), SkipMark.serializer())),
+            emptyMap(),
+        ),
+    )
+
     val library = LibraryRepository(
         store = JsonStore(File(directory, "bibliothek.json"), Library.serializer(), Library()),
         settings = settingsStore,
@@ -108,6 +121,7 @@ class AppContainer(private val context: Context) {
         scope.launch {
             settingsStore.load()
             progress.load()
+            skips.load()
             metadata.load()
             library.load()
         }
@@ -170,6 +184,18 @@ class AppContainer(private val context: Context) {
 
     suspend fun setPipOnLeave(enabled: Boolean) {
         settingsStore.update { it.copy(pipOnLeave = enabled) }
+    }
+
+    suspend fun setSkipButtons(enabled: Boolean) {
+        settingsStore.update { it.copy(skipButtons = enabled) }
+    }
+
+    suspend fun setSkipAlone(enabled: Boolean) {
+        settingsStore.update { it.copy(skipAlone = enabled) }
+    }
+
+    suspend fun setPauseOnRecording(enabled: Boolean) {
+        settingsStore.update { it.copy(pauseOnRecording = enabled) }
     }
 
     /** Prüft und speichert den Schlüssel. Wirft TmdbException, wenn TMDB ihn ablehnt oder nicht erreichbar ist. */

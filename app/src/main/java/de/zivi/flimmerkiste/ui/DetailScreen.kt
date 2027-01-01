@@ -171,7 +171,7 @@ private fun Header(view: TitleView) {
             imageUrl = view.backdropUrl ?: view.posterUrl,
             modifier = Modifier.fillMaxSize(),
             showName = false,
-            frameOf = view.title.movieFiles.firstOrNull(),
+            frameOf = view.title.files.firstOrNull(),
         )
         Box(
             Modifier

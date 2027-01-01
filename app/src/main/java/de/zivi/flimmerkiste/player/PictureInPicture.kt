@@ -29,6 +29,7 @@ class PictureInPicture(
     private val activity: ComponentActivity,
     private val onStep: (offsetMs: Long) -> Unit,
     private val onToggle: () -> Unit,
+    private val onSkip: () -> Unit,
 ) {
     val isSupported: Boolean =
         activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -49,19 +50,22 @@ class PictureInPicture(
     private val toggleAction = activity.packageName + ".kleines_fenster.UMSCHALTEN"
     private val forwardAction = activity.packageName + ".kleines_fenster.VOR"
 
+    private val skipAction = activity.packageName + ".kleines_fenster.UEBERSPRINGEN"
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 rewindAction -> onStep(-PlayerSession.SEEK_STEP_MS)
                 toggleAction -> onToggle()
                 forwardAction -> onStep(PlayerSession.SEEK_STEP_MS)
+                skipAction -> onSkip()
             }
         }
     }
 
     fun register() {
         val filter = IntentFilter()
-        for (action in listOf(rewindAction, toggleAction, forwardAction)) filter.addAction(action)
+        for (action in listOf(rewindAction, toggleAction, forwardAction, skipAction)) filter.addAction(action)
         ContextCompat.registerReceiver(activity, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
@@ -140,7 +144,8 @@ class PictureInPicture(
         } else {
             action(R.drawable.ic_play, R.string.player_play, toggleAction)
         },
-        action(R.drawable.ic_forward, R.string.player_forward, forwardAction),
+        state.skipLabel?.let { action(R.drawable.ic_next, it, skipAction) }
+            ?: action(R.drawable.ic_forward, R.string.player_forward, forwardAction),
     ).take(activity.maxNumPictureInPictureActions)
 
     private fun action(icon: Int, label: Int, name: String): RemoteAction {

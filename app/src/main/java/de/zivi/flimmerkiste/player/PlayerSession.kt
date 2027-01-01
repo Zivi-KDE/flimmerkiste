@@ -31,6 +31,11 @@ import de.zivi.flimmerkiste.data.TitleView
 import de.zivi.flimmerkiste.data.VideoFile
 import de.zivi.flimmerkiste.data.VideoProbe
 import de.zivi.flimmerkiste.data.WatchLogic
+import de.zivi.flimmerkiste.skip.FoundSkips
+import de.zivi.flimmerkiste.skip.SkipKind
+import de.zivi.flimmerkiste.skip.SkipMark
+import de.zivi.flimmerkiste.skip.SkipRules
+import de.zivi.flimmerkiste.skip.SkipSegment
 import de.zivi.flimmerkiste.ui.appVersion
 import de.zivi.flimmerkiste.ui.episodeCode
 import de.zivi.flimmerkiste.ui.formatTime
@@ -107,6 +112,18 @@ class PlayerSession(
     var notice by mutableStateOf<Int?>(null)
         private set
 
+    /** Alle bekannten Stellen zum Überspringen in der offenen Datei. */
+    var skips by mutableStateOf<List<SkipSegment>>(emptyList())
+        private set
+
+    /** Die Stelle, für die gerade ein Knopf erscheinen soll. */
+    var skipNow by mutableStateOf<SkipSegment?>(null)
+        private set
+
+    /** Von Hand gesetzte Marken der offenen Datei. */
+    var skipMarks by mutableStateOf<Map<SkipKind, SkipMark>>(emptyMap())
+        private set
+
     val currentFileId: String get() = fileId
 
     /** Ob die Wiedergabe läuft oder von selbst beginnt, sobald genug geladen ist. */
@@ -173,6 +190,15 @@ class PlayerSession(
     private var fileFacts: FileFacts? = null
     private var factsJob: Job? = null
 
+    private var foundSkips = FoundSkips()
+    private var skipJob: Job? = null
+
+    /** Davon ist die App schon einmal selbst weggesprungen. Wer zurückspult, will es sehen. */
+    private val skippedAlone = HashSet<SkipKind>()
+
+    private val recordingPause = RecordingPause()
+    private val microphone = MicrophoneWatcher(context) { isInUse -> onMicrophone(isInUse) }
+
     fun onStart() {
         if (player != null) return
         val exoPlayer = ExoPlayer.Builder(
@@ -192,6 +218,8 @@ class PlayerSession(
         exoPlayer.addListener(listener)
         player = exoPlayer
         willPlay = playWhenOpened
+        recordingPause.onDecision()
+        microphone.start()
 
         tickJob = scope.launch {
             var ticks = 0
@@ -251,6 +279,9 @@ class PlayerSession(
         loadJob?.cancel()
         durationJob?.cancel()
         factsJob?.cancel()
+        microphone.stop()
+        skipJob?.cancel()
+        skipNow = null
         cancelSearch()
         hideNotice()
         isOpened = false
@@ -270,7 +301,13 @@ class PlayerSession(
         found = null
         // Nach dem Entsperren ist es dieselbe Datei. Dann gilt die Auswahl von Hand weiter.
         val isSameFile = current?.id == file.id
+        skipJob?.cancel()
+        skipNow = null
         if (!isSameFile) {
+            foundSkips = FoundSkips()
+            skips = emptyList()
+            skipMarks = emptyMap()
+            skippedAlone.clear()
             chosenAudio = null
             chosenText = null
             hasPickedText = false
@@ -324,6 +361,7 @@ class PlayerSession(
         isHandedOver = true
         playWhenOpened = true
         exoPlayer.prepare()
+        findSkips(file)
     }
 
     private fun mediaSource(file: VideoFile): MediaSource {
@@ -411,6 +449,7 @@ class PlayerSession(
     // Bedienung
 
     fun pipState() = PipState(
+        skipLabel = skipNow?.let(::skipLabel),
         mayEnter = PipRules.mayEnter(willPlay, countdown != null, problem != null, isFinished),
         showsPause = willPlay,
         aspect = PipRules.aspect(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio),
@@ -425,6 +464,7 @@ class PlayerSession(
     fun resume(): Boolean {
         val exoPlayer = player ?: return false
         if (problem != null || countdown != null || exoPlayer.playbackState == Player.STATE_ENDED) return false
+        recordingPause.onDecision()
         if (isHandedOver) {
             exoPlayer.play()
         } else {
@@ -436,6 +476,7 @@ class PlayerSession(
 
     fun togglePlay() {
         val exoPlayer = player ?: return
+        recordingPause.onDecision()
         cancelCountdown()
         if (!isHandedOver) {
             // Die Datei wird noch vorbereitet. Die Entscheidung gilt, sobald der Player sie bekommt.
@@ -601,13 +642,122 @@ class PlayerSession(
         exoPlayer.trackSelectionParameters = builder.build()
     }
 
+    // Überspringen
+
+    private fun findSkips(file: VideoFile) {
+        val title = view?.title ?: return
+        skipJob?.cancel()
+        skipJob = scope.launch {
+            launch {
+                container.skips.marks.filterNotNull().collect { all ->
+                    skipMarks = all[file.progressKey].orEmpty()
+                    mergeSkips()
+                }
+            }
+            val isWanted = container.settings.filterNotNull().first().skipButtons
+            container.skips.find(title, file, searchesSound = isWanted).collect { found ->
+                foundSkips = found
+                mergeSkips()
+            }
+        }
+    }
+
+    private fun mergeSkips() {
+        skips = SkipRules.merge(skipMarks, foundSkips.chapters, foundSkips.sound, durationMs)
+        updateSkip()
+    }
+
+    private fun updateSkip() {
+        val exoPlayer = player
+        val settings = container.settings.value
+        if (exoPlayer == null || !isOpened || settings?.skipButtons != true) {
+            skipNow = null
+            return
+        }
+        val canSeek = exoPlayer.isCurrentMediaItemSeekable
+        val segment = SkipRules.active(skips, positionMs)?.takeIf { SkipRules.isUseful(it, canSeek, next != null) }
+        if (segment != null && settings.skipAlone && SkipRules.skipsAlone(segment) && skippedAlone.add(segment.kind)) {
+            skipNow = null
+            seekTo(segment.endMs)
+            showNotice(if (segment.kind == SkipKind.INTRO) R.string.skipped_intro else R.string.skipped_recap)
+            return
+        }
+        skipNow = segment
+    }
+
+    /** Springt hinter die laufende Stelle. Nach dem Abspann beginnt gleich die nächste Folge. */
+    fun skip() {
+        val segment = skipNow ?: return
+        val file = current ?: return
+        skipNow = null
+        if (!segment.reachesEnd) {
+            seekTo(segment.endMs)
+            return
+        }
+        // Wer im Abspann weitergeht, hat die Folge gesehen, auch wenn noch ein paar Minuten fehlen.
+        isOpened = false
+        container.scope.launch { container.progress.setWatched(listOf(file), true) }
+        playNext()
+    }
+
+    fun skipLabel(segment: SkipSegment): Int = when (segment.kind) {
+        SkipKind.INTRO -> R.string.skip_intro
+        SkipKind.RECAP -> R.string.skip_recap
+        SkipKind.PREVIEW -> R.string.skip_preview
+        SkipKind.CREDITS -> if (segment.reachesEnd) R.string.player_next else R.string.skip_credits
+    }
+
+    /** Legt Anfang oder Ende an der laufenden Stelle fest. */
+    fun markSkip(kind: SkipKind, isStart: Boolean) {
+        setMark(kind, SkipRules.mark(kind, skipMarks[kind], positionMs, isStart, durationMs))
+    }
+
+    /** Hier gibt es nichts zu überspringen, auch wenn die App etwas gefunden hat. */
+    fun removeSkip(kind: SkipKind) = setMark(kind, SkipMark(off = true))
+
+    /** Vergisst die eigenen Angaben. Dann gilt wieder, was die App findet. */
+    fun resetSkip(kind: SkipKind) = setMark(kind, null)
+
+    private fun setMark(kind: SkipKind, mark: SkipMark?) {
+        val file = current ?: return
+        container.scope.launch { container.skips.setMark(file, kind, mark) }
+    }
+
+    // Mikrofon
+
+    private fun onMicrophone(isInUse: Boolean) {
+        val exoPlayer = player ?: return
+        if (!isInUse) {
+            if (recordingPause.onEnded() && problem == null) {
+                if (isHandedOver) exoPlayer.play() else playWhenOpened = true
+                willPlay = true
+                hideNotice()
+            }
+            return
+        }
+        if (container.settings.value?.pauseOnRecording == false) return
+        // Auch der Countdown zur nächsten Folge wartet, sonst liefe mitten in der Aufnahme eine neue Folge los.
+        val isCounting = countdown != null
+        cancelCountdown()
+        if (isCounting || !recordingPause.onStarted(willPlay)) return
+        if (isHandedOver) exoPlayer.pause() else playWhenOpened = false
+        willPlay = false
+        showNotice(R.string.player_paused_for_microphone)
+    }
+
     // Zustand
 
     private fun updatePosition() {
         val exoPlayer = player ?: return
         if (!isOpened) return
         positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-        playerDuration(exoPlayer)?.let { durationMs = it }
+        val duration = playerDuration(exoPlayer)
+        if (duration != null && duration != durationMs) {
+            durationMs = duration
+            mergeSkips()
+        } else {
+            updateSkip()
+        }
     }
 
     /** null, solange der Player keine brauchbare Dauer kennt. */

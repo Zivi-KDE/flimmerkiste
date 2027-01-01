@@ -14,7 +14,7 @@ ist für die Öffentlichkeit gedacht: Nichts Privates in Code, Tests, Bilder ode
 - Die Signatur-Secrets gibt es nur bei Läufen auf `main`. Workflows nie mit `pull_request_target` starten und Secrets nie in Läufen
   für Pull Requests benutzen.
 
-Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`) läuft nur auf Knopfdruck unter Actions, dauert
+Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`: `lauf.py` und `ueberspringen.py`) läuft nur auf Knopfdruck unter Actions, dauert
 etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
@@ -45,6 +45,13 @@ etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 | `player/FileInspector.kt` | Echtes Format und Aufbau einer Datei für die technischen Angaben. Reines Kotlin |
 | `player/IndexedExtractors.kt`, `SeekIndexCache.kt` | Reichen die Sprungstellen an Media3 weiter |
 | `player/FileSource.kt` | Liest Videodateien stückweise für diese Kotlin-Klassen |
+| `player/MicrophoneWatcher.kt` | Hält an, solange eine App das Mikrofon benutzt. `RecordingPause` darin ist reines Kotlin |
+| `skip/SkipModels.kt` | Datentypen und Regeln zum Überspringen (`SkipRules`). Reines Kotlin |
+| `skip/Chapters.kt` | Kapitel aus MKV und MP4, erkennt ihre Namen. Reines Kotlin |
+| `skip/AudioPrint.kt`, `SkipFinder.kt` | Tonabdruck und Vergleich zweier Folgen. Reines Kotlin |
+| `skip/PictureCredits.kt` | Abspann am Bild erkennen. Reines Kotlin |
+| `skip/AudioPrintReader.kt`, `AudioPrintFiles.kt` | Ton einer Datei lesen, Abdrücke im Cache ablegen |
+| `skip/SkipRepository.kt` | Reihenfolge der Suche, Marken von Hand |
 | `ui/` | Bildschirme in Compose. `Navigation.kt` hält einen einfachen Stapel von Routen |
 
 Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateFlow` im Container, dann Compose.
@@ -84,6 +91,12 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
   Index, der vorhandene Tabellen nicht beachtet, und öffnet die Datei damit neu. Höchstens einmal je geöffneter Datei. Die Meldung
   „lässt kein Springen zu“ kommt erst, wenn auch das gescheitert ist.
 - `DefaultExtractorsFactory` nie direkt erzeugen, sondern über `defaultExtractors()`. Dort steht die größere Suchweite für TS.
+- Beim Überspringen gilt: von Hand vor Kapitel vor Ton vor Bild. Im Zweifel kein Knopf: Wer zu weit springt, verpasst etwas.
+  Deshalb enden gefundene Stellen absichtlich etwas zu früh.
+- Wer `AudioPrinter` ändert, erhöht `AudioPrintFiles.VERSION`. Alte und neue Abdrücke passen nicht zueinander.
+- Der Vergleich läuft mit niedriger Priorität und nie zweimal zugleich. Der Rückblick beginnt sofort, deshalb wird schon während der
+  vorigen Folge vorgearbeitet.
+- Nach einer Aufnahme geht es nur weiter, wenn die App selbst angehalten hat (`RecordingPause`). Anrufe regelt der Audiofokus.
 - Die technischen Angaben im Player enthalten nie Dateiname, Pfad, Titel oder Spurnamen und werden nicht gesendet.
 - Die Startseite zeigt nur Weiterschauen, Serien und Filme. Genres werden nirgends angezeigt und nicht gespeichert.
 - `removeLast()`, `removeFirst()` und `reversed()` auf veränderbaren Listen meiden. Sie stürzen auf älteren Android-Versionen ab.
