@@ -1,5 +1,7 @@
 package de.zivi.flimmerkiste.player
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -75,6 +79,7 @@ import kotlinx.coroutines.delay
 
 private const val HIDE_AFTER_MS = 4_000L
 private const val HINT_MS = 700L
+private const val FACTS_REFRESH_MS = 1_000L
 
 @Composable
 fun PlayerScreen(session: PlayerSession, onClose: () -> Unit) {
@@ -437,9 +442,38 @@ private fun TracksDialog(session: PlayerSession, onDismiss: () -> Unit) {
                         TrackRow(track.label, track.selected, track.supported) { session.selectText(track) }
                     }
                 }
+                TechnicalDetails(session)
             }
         },
     )
+}
+
+/** Angaben für die Fehlersuche. Sie bleiben auf dem Gerät, bis jemand sie selbst kopiert und weitergibt. */
+@Composable
+private fun TechnicalDetails(session: PlayerSession) {
+    val context = LocalContext.current
+    val label = stringResource(R.string.tech_title)
+    var isCopied by remember { mutableStateOf(false) }
+    val lines by produceState(emptyList<String>(), session) {
+        while (true) {
+            session.loadFacts()
+            value = session.technicalLines()
+            delay(FACTS_REFRESH_MS)
+        }
+    }
+
+    TrackHeading(label)
+    lines.forEach { Text(it, Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodySmall) }
+    OutlinedButton(
+        onClick = {
+            val clip = ClipData.newPlainText(label, lines.joinToString("\n"))
+            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+            isCopied = true
+        },
+        modifier = Modifier.padding(top = 8.dp),
+    ) {
+        Text(stringResource(if (isCopied) R.string.tech_copied else R.string.tech_copy))
+    }
 }
 
 @Composable

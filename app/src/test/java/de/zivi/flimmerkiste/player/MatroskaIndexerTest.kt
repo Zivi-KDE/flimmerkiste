@@ -156,6 +156,33 @@ class MatroskaIndexerTest {
     }
 
     @Test
+    fun forcedIndexIgnoresEmptyCues() {
+        // Die Cues sind da, enthalten aber nur Füllung.
+        val empty = element(CUES, element(VOID, ByteArray(40)))
+        checkForced { clusters ->
+            val headSize = (seekHead(0) + info()).size
+            val position = headSize + clusters.sumOf { it.size }.toLong()
+            video(seekHead(position) + info(), clusters, tail = empty)
+        }
+        checkForced { clusters -> video(info() + empty, clusters) }
+    }
+
+    @Test
+    fun forcedIndexHelpsWithoutDuration() {
+        // info() enthält nie eine Dauer. Mit Cues hält Media3 die Datei dann trotzdem für nicht springbar.
+        checkForced { clusters -> video(info() + cues(), clusters) }
+    }
+
+    private fun checkForced(build: (List<ByteArray>) -> Video) {
+        val video = build(List(20) { cluster(it * 1000L) })
+        assertNull(index(video.data))
+        val index = MatroskaIndexer(Bytes(video.data), isForced = true).build()!!
+        assertArrayEquals(video.positions, index.positions)
+        assertArrayEquals(seconds(20), index.timesUs)
+        assertEquals(19_500_000L, index.durationUs)
+    }
+
+    @Test
     fun danglingReferenceToCuesDoesNotCount() {
         val video = video(seekHead(10_000_000) + info(), List(5) { cluster(it * 1000L) })
         assertNotNull(index(video.data))

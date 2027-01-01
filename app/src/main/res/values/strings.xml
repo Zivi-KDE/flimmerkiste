@@ -99,6 +99,7 @@
     <string name="tmdb_removed">Der Schlüssel wurde entfernt.</string>
     <string name="tmdb_retry">Fehlende Angaben noch einmal suchen</string>
     <string name="tmdb_running">Angaben werden geladen: %1$d von %2$d</string>
+    <string name="app_version" translatable="false">%1$s %2$s</string>
     <string name="tmdb_notice" translatable="false">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
     <string name="error_no_key">Es ist noch kein TMDB-Schlüssel eingetragen.</string>
     <string name="error_bad_key">TMDB hat den Schlüssel abgelehnt. Bitte prüfe ihn.</string>
@@ -125,6 +126,7 @@
     </plurals>
     <string name="player_next_now">Jetzt abspielen</string>
     <string name="player_no_seeking">Diese Datei lässt kein Springen zu.</string>
+    <string name="player_searching">Sprungstellen werden gesucht …</string>
     <string name="tracks_audio">Tonspur</string>
     <string name="tracks_text">Untertitel</string>
     <string name="tracks_off">Aus</string>
@@ -136,6 +138,48 @@
     <string name="track_mono">Mono</string>
     <string name="track_stereo">Stereo</string>
     <string name="codec_unknown">unbekanntes Format</string>
+
+    <!-- Technische Angaben im Player -->
+    <string name="tech_title">Technische Angaben</string>
+    <string name="tech_copy">Kopieren</string>
+    <string name="tech_copied">Kopiert</string>
+    <string name="tech_line">%1$s: %2$s</string>
+    <string name="tech_version">App-Version</string>
+    <string name="tech_format">Format</string>
+    <string name="tech_head">Erste Bytes</string>
+    <string name="tech_size">Größe</string>
+    <string name="tech_duration">Dauer</string>
+    <string name="tech_seeking">Springen</string>
+    <string name="tech_video">Video</string>
+    <string name="tech_audio">Audio</string>
+    <string name="tech_boxes">MP4-Aufbau</string>
+    <string name="tech_pending">wird noch ermittelt</string>
+    <string name="tech_unknown">unbekannt</string>
+    <string name="tech_none">nicht vorhanden</string>
+    <string name="tech_kind_mp4">MP4</string>
+    <string name="tech_kind_fragmented">MP4 in Stücken</string>
+    <string name="tech_kind_mkv">MKV</string>
+    <string name="tech_kind_ts">MPEG-TS</string>
+    <string name="tech_kind_flv">FLV</string>
+    <string name="tech_kind_avi">AVI</string>
+    <string name="tech_bytes">%1$s GB (%2$d Bytes)</string>
+    <string name="tech_value_source">%1$s (Quelle: %2$s)</string>
+    <string name="tech_from_player">Player</string>
+    <string name="tech_from_index">Index</string>
+    <string name="tech_from_boxes">eigene Berechnung</string>
+    <string name="tech_from_android">Android</string>
+    <string name="tech_from_progress">gespeicherter Stand</string>
+    <string name="tech_seek_player">ja, durch den Player</string>
+    <string name="tech_seek_index">ja, eigener Index mit %1$d Stellen</string>
+    <string name="tech_seek_forced">ja, erzwungener Index mit %1$d Stellen</string>
+    <string name="tech_seek_searching">noch nicht, Sprungstellen werden gesucht</string>
+    <string name="tech_seek_none">nein</string>
+    <string name="tech_seek_nothing_found">nein, keine Sprungstellen gefunden</string>
+    <string name="tech_seek_unsupported">nein, für dieses Format baut die App keine Sprungstellen</string>
+    <string name="tech_channels">%1$d Kanäle</string>
+    <string name="tech_sample_rate">%1$d Hz</string>
+    <string name="tech_box_counts">%1$d moof, %2$d sidx, %3$d mfra</string>
+    <string name="tech_box_counts_partial">mindestens %1$d moof, %2$d sidx, %3$d mfra (nicht bis zum Ende lesbar)</string>
 
     <!-- Meldungen im Player -->
     <string name="problem_missing_title">Datei nicht gefunden</string>

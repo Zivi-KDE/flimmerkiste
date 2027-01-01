@@ -27,6 +27,13 @@ object WatchLogic {
     fun keepsSavedPosition(canSeek: Boolean, savedMs: Long, positionMs: Long): Boolean =
         !canSeek && positionMs < savedMs
 
+    /**
+     * Wo es weitergeht, wenn eine Datei erst nach dem Start springbar wird. Eine gespeicherte Stelle, die der
+     * Player nicht erreichen konnte, geht vor. Wer schon weiter geschaut hat, bleibt dort.
+     */
+    fun positionAfterReopening(savedMs: Long, positionMs: Long, rewindMs: Long): Long =
+        if (positionMs < savedMs) maxOf(positionMs, savedMs - rewindMs) else positionMs
+
     /** Die folgende Folge, auch über Staffelgrenzen. Extras und normale Staffeln bleiben getrennt. */
     fun nextEpisode(title: MediaTitle, file: VideoFile): Episode? = following(title, file).firstOrNull()
 

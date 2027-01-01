@@ -12,7 +12,7 @@ zeigt sie mit Titelbildern an und merkt sich, wo du aufgehört hast. Sie läuft 
 
 - Erkennt Titel, Jahr, Staffel und Folge aus den Dateinamen
 - Setzt Filme und Folgen an der alten Stelle fort und bietet die nächste Folge an
-- Spielt unter anderem MKV, MP4 und WebM, auch Dateien ohne Verzeichnis zum Springen
+- Spielt unter anderem MKV, MP4, WebM und MPEG-TS, auch Dateien ohne Verzeichnis zum Springen
 - Tonspuren und Untertitel zum Umschalten, auch aus `.srt`-Dateien
 - Titelbilder und Beschreibungen von TMDB mit eigenem Schlüssel, sonst Standbilder aus den Videos
 - Suche und automatisches Einlesen neuer Dateien
@@ -92,7 +92,7 @@ Aus demselben Grund lässt sich eine selbst gebaute APK nicht über eine Fassung
 ### Gerätetest
 
 Der Gerätetest bedient die App auf einem Emulator bei GitHub. Er läuft nur auf Knopfdruck unter **Actions → Gerätetest → Run
-workflow**, dauert etwa 20 bis 30 Minuten und benutzt selbst erzeugte Testvideos.
+workflow**, dauert etwa 25 bis 35 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Einrichten
 
@@ -156,6 +156,13 @@ Formats. Eine Fassung mit H.264 und AAC läuft fast überall.
 Manche MKV- und MP4-Dateien enthalten kein brauchbares Verzeichnis zum Springen. Die App baut es dann vor dem ersten Abspielen
 selbst, das kann bis zu zehn Sekunden dauern. Erscheint „Diese Datei lässt kein Springen zu“, beginnt die Datei von vorn. Dein alter Stand bleibt gespeichert,
 bis du weiter geschaut hast.
+
+Bei manchen Dateien zeigt sich erst nach dem Start, dass der Player darin nicht springen kann. Dann sucht die App die Sprungstellen
+im Hintergrund und springt danach an die gewünschte oder gespeicherte Stelle. Solange steht oben „Sprungstellen werden gesucht …“.
+
+Hilft das alles nicht, öffne im Player **Tonspur und Untertitel** und ganz unten **Technische Angaben**. Dort steht, was wirklich in
+der Datei steckt, denn die Endung kann falsch sein. Mit **Kopieren** kannst du die Angaben in eine Fehlermeldung einfügen. Dateiname
+und Titel sind nicht dabei, und die App sendet nichts davon. Die Version der App steht dort und ganz unten in den Einstellungen.
 
 Lässt sich die Dauer einer Datei nicht bestimmen, zeigt der Player statt der Zeitleiste nur die laufende Zeit.
 

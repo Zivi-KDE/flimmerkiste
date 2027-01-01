@@ -8,11 +8,13 @@ package de.zivi.flimmerkiste.player
  *
  * Ein Durchlauf über die obersten Boxen liefert Sprungstellen und Dauer. Jede Instanz gilt für einen Durchlauf.
  *
+ * @param isForced beachtet vorhandene Tabellen nicht. Für Dateien, deren Tabelle Media3 nicht gebrauchen kann.
  * @param shouldStop beendet die Suche vorzeitig. Was bis dahin gefunden wurde, zählt trotzdem, aber die Dauer
  * bleibt dann unbekannt.
  */
 class Mp4Indexer(
     source: ByteSource,
+    private val isForced: Boolean = false,
     shouldStop: () -> Boolean = { false },
 ) {
     /** Ein Stück mit Bild. [soundTracks] sind die Tonspuren, die im selben Stück liegen. */
@@ -46,7 +48,7 @@ class Mp4Indexer(
     /** Liefert null, wenn es kein MP4 in Stücken ist oder Media3 eine eigene Tabelle hat. */
     fun build(): SeekIndex? {
         val isWhole = boxes.walk { visit(it) }
-        if (!hasTableBetween && (hasTableBefore || hasTableAtEnd)) return null
+        if (!isForced && !hasTableBetween && (hasTableBefore || hasTableAtEnd)) return null
         if (points.isEmpty()) return null
 
         // Ganz vorn beginnt auch die normale Wiedergabe. Diese Stelle zählt deshalb immer.
@@ -73,7 +75,7 @@ class Mp4Indexer(
                 hasTableBetween = true
             } else {
                 hasTableBefore = true
-                if (coversWholeFile(box)) return false
+                if (!isForced && coversWholeFile(box)) return false
             }
             "mfra" -> hasTableAtEnd = true
             "moof" -> return visitFragment(box)
@@ -86,7 +88,7 @@ class Mp4Indexer(
         if (!hasFragments) {
             hasFragments = true
             // Die Tabelle am Ende erspart den Weg durch die ganze Datei.
-            if (!hasTableBefore && contentEnd < source.size) {
+            if (!isForced && !hasTableBefore && contentEnd < source.size) {
                 hasTableAtEnd = true
                 return false
             }
@@ -186,25 +188,7 @@ class Mp4Indexer(
         return seconds * 1_000_000 + ticks % track.timescale * 1_000_000 / track.timescale
     }
 
-    /** Holt gleich ein größeres Stück, denn die Kopfdaten liegen dicht beieinander. */
-    private class WindowSource(private val source: ByteSource) : ByteSource {
-        override val size: Long = source.size
-        private var start = 0L
-        private var data = ByteArray(0)
-
-        override fun read(position: Long, count: Int): ByteArray {
-            if (position < start || position + count > start + data.size) {
-                data = source.read(position, maxOf(count, WINDOW))
-                start = position
-            }
-            val offset = (position - start).toInt()
-            return data.copyOfRange(offset, minOf(offset + count, data.size))
-        }
-    }
-
     private companion object {
-        /** Darin liegen die Kopfdaten eines üblichen Stücks samt dem Anfang der nächsten Box. */
-        const val WINDOW = 16 * 1024
         const val TAIL = 16
         const val SIDX_ENTRY = 12
 
