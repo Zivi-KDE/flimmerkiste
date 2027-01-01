@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,6 +74,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import de.zivi.flimmerkiste.R
+import de.zivi.flimmerkiste.skip.SkipKind
+import de.zivi.flimmerkiste.skip.SkipRules
+import de.zivi.flimmerkiste.skip.SkipSource
 import de.zivi.flimmerkiste.ui.CardShape
 import de.zivi.flimmerkiste.ui.SymbolButton
 import de.zivi.flimmerkiste.ui.formatTime
@@ -205,6 +209,7 @@ fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Uni
                         textAlign = TextAlign.Center,
                     )
                 }
+                SkipButton(session, showControls, isWaiting) { touches++ }
                 CountdownCard(session, onClose)
                 ProblemCard(session, onClose)
             }
@@ -389,6 +394,42 @@ private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit, onDra
     }
 }
 
+/** Steht ein paar Sekunden von selbst da. Danach erscheint der Knopf zusammen mit der übrigen Bedienung. */
+@Composable
+private fun BoxScope.SkipButton(session: PlayerSession, showControls: Boolean, isWaiting: Boolean, onTouch: () -> Unit) {
+    val segment = session.skipNow
+    val accessibility = LocalAccessibilityManager.current
+    var isFresh by remember(segment?.kind, segment?.source) { mutableStateOf(true) }
+    LaunchedEffect(segment?.kind, segment?.source) {
+        if (segment == null) return@LaunchedEffect
+        delay(
+            accessibility?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = SkipRules.SHOWN_MS,
+                containsText = true,
+                containsControls = true,
+            ) ?: SkipRules.SHOWN_MS,
+        )
+        isFresh = false
+    }
+    if (segment == null || isWaiting || !(isFresh || showControls)) return
+    Button(
+        onClick = {
+            session.skip()
+            onTouch()
+        },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .safeDrawingPadding()
+            // Über der Zeitleiste, damit sich beide nie überdecken.
+            .padding(end = 24.dp, bottom = 72.dp)
+            .heightIn(min = 52.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = CardShape,
+    ) {
+        Text(stringResource(session.skipLabel(segment)), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
 @Composable
 private fun BoxScope.CountdownCard(session: PlayerSession, onClose: () -> Unit) {
     val seconds = session.countdown ?: return
@@ -469,10 +510,63 @@ private fun TracksDialog(session: PlayerSession, onDismiss: () -> Unit) {
                         TrackRow(track.label, track.selected, track.supported) { session.selectText(track) }
                     }
                 }
+                SkipSection(session)
                 TechnicalDetails(session)
             }
         },
     )
+}
+
+/** Zeigt, was die App gefunden hat, und lässt es von Hand berichtigen. */
+@Composable
+private fun SkipSection(session: PlayerSession) {
+    TrackHeading(stringResource(R.string.skip_heading))
+    Text(stringResource(R.string.skip_help), style = MaterialTheme.typography.bodySmall)
+    for (kind in SkipKind.entries) {
+        val segment = session.skips.firstOrNull { it.kind == kind }
+        val mark = session.skipMarks[kind]
+        // Eine Vorschau kennt die App nur aus Kapiteln. Sonst wäre die Zeile immer leer.
+        if (kind == SkipKind.PREVIEW && segment == null && mark == null) continue
+        val name = stringResource(
+            when (kind) {
+                SkipKind.INTRO -> R.string.skip_kind_intro
+                SkipKind.RECAP -> R.string.skip_kind_recap
+                SkipKind.CREDITS -> R.string.skip_kind_credits
+                SkipKind.PREVIEW -> R.string.skip_kind_preview
+            },
+        )
+        val start = mark?.startMs
+        Text(
+            text = when {
+                mark?.off == true -> stringResource(R.string.skip_off, name)
+                start != null && mark.endMs == null -> stringResource(R.string.skip_open_end, name, formatTime(start))
+                segment == null -> stringResource(R.string.skip_missing, name)
+                else -> stringResource(
+                    R.string.skip_range,
+                    name,
+                    formatTime(segment.startMs),
+                    formatTime(segment.endMs),
+                    stringResource(
+                        when (segment.source) {
+                            SkipSource.HAND -> R.string.skip_from_hand
+                            SkipSource.CHAPTER -> R.string.skip_from_chapter
+                            SkipSource.SOUND, SkipSource.PICTURE -> R.string.skip_from_sound
+                        },
+                    ),
+                )
+            },
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { session.markSkip(kind, isStart = true) }) { Text(stringResource(R.string.skip_set_start)) }
+            TextButton(onClick = { session.markSkip(kind, isStart = false) }) { Text(stringResource(R.string.skip_set_end)) }
+            if (mark != null) {
+                TextButton(onClick = { session.resetSkip(kind) }) { Text(stringResource(R.string.skip_reset)) }
+            } else if (segment != null) {
+                TextButton(onClick = { session.removeSkip(kind) }) { Text(stringResource(R.string.skip_remove)) }
+            }
+        }
+    }
 }
 
 /** Angaben für die Fehlersuche. Sie bleiben auf dem Gerät, bis jemand sie selbst kopiert und weitergibt. */

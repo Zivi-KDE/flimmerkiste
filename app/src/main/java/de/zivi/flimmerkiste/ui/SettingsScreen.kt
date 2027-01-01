@@ -156,6 +156,22 @@ private fun PlaybackSection(container: AppContainer, settings: Settings) {
                 container.scope.launch { container.setPipOnLeave(enabled) }
             }
         }
+        SwitchRow(stringResource(R.string.pause_on_recording), settings.pauseOnRecording) { enabled ->
+            container.scope.launch { container.setPauseOnRecording(enabled) }
+        }
+        SwitchRow(stringResource(R.string.skip_buttons), settings.skipButtons) { enabled ->
+            container.scope.launch { container.setSkipButtons(enabled) }
+        }
+        if (settings.skipButtons) {
+            SwitchRow(stringResource(R.string.skip_alone), settings.skipAlone) { enabled ->
+                container.scope.launch { container.setSkipAlone(enabled) }
+            }
+        }
+        Text(
+            text = stringResource(R.string.skip_explanation),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

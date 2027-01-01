@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import de.zivi.flimmerkiste.skip.FrameLook
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -70,6 +71,9 @@ class FrameStore(private val context: Context) {
 object VideoProbe {
     private const val DARK = 24
     private const val SAMPLES = 16
+    private const val LOOK_SIZE = 320
+    private const val LOOK_DARK = 40
+    private const val LOOK_BRIGHT = 120
 
     /** Anteile der Laufzeit in Prozent. Der Anfang ist oft schwarz, deshalb beginnt die Suche bei 20. */
     private val PLACES = listOf(20L, 35L, 50L)
@@ -90,6 +94,27 @@ object VideoProbe {
             if (!isDark(frame)) break
         }
         result
+    }
+
+    /** Wie dunkel die Bilder zu [timesMs] sind. Fehlende Bilder fallen weg. Blockiert den Thread. */
+    fun looks(context: Context, uri: Uri, timesMs: List<Long>, shouldStop: () -> Boolean): List<FrameLook>? =
+        read(context, uri) { retriever ->
+            timesMs.mapNotNull { time ->
+                if (shouldStop()) return@read null
+                frameAt(retriever, time * 1000, LOOK_SIZE)?.let { lookOf(it, time) }
+            }
+        }
+
+    private fun lookOf(frame: Bitmap, timeMs: Long): FrameLook {
+        val pixels = IntArray(frame.width * frame.height)
+        frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
+        var dark = 0
+        var bright = 0
+        for (pixel in pixels) {
+            val level = maxOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+            if (level < LOOK_DARK) dark++ else if (level > LOOK_BRIGHT) bright++
+        }
+        return FrameLook(timeMs, dark.toFloat() / pixels.size, bright.toFloat() / pixels.size)
     }
 
     private fun durationOf(retriever: MediaMetadataRetriever): Long? =

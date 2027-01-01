@@ -7,9 +7,15 @@ import kotlin.math.roundToInt
  *
  * @param mayEnter ob es beim Verlassen der App erscheinen darf
  * @param showsPause ob der mittlere Knopf anhält oder startet
+ * @param skipLabel Beschriftung zum Überspringen. Der Knopf ersetzt dann „10 Sekunden vor“, mehr als drei gibt es nicht.
  * @param aspect Breite des Bildes bei einer Höhe von [PipRules.SCALE], null solange sie unbekannt ist
  */
-data class PipState(val mayEnter: Boolean = false, val showsPause: Boolean = false, val aspect: Int? = null)
+data class PipState(
+    val mayEnter: Boolean = false,
+    val showsPause: Boolean = false,
+    val aspect: Int? = null,
+    val skipLabel: Int? = null,
+)
 
 /** Regeln für das kleine Fenster (Bild-in-Bild). */
 object PipRules {
