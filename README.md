@@ -13,6 +13,7 @@ zeigt sie mit Titelbildern an und merkt sich, wo du aufgehört hast. Sie läuft 
 - Erkennt Titel, Jahr, Staffel und Folge aus den Dateinamen
 - Setzt Filme und Folgen an der alten Stelle fort und bietet die nächste Folge an
 - Spielt unter anderem MKV, MP4, WebM und MPEG-TS, auch Dateien ohne Verzeichnis zum Springen
+- Spielt im kleinen Fenster weiter, wenn du die App verlässt (in den Einstellungen abschaltbar)
 - Tonspuren und Untertitel zum Umschalten, auch aus `.srt`-Dateien
 - Titelbilder und Beschreibungen von TMDB mit eigenem Schlüssel, sonst Standbilder aus den Videos
 - Suche und automatisches Einlesen neuer Dateien
@@ -92,7 +93,7 @@ Aus demselben Grund lässt sich eine selbst gebaute APK nicht über eine Fassung
 ### Gerätetest
 
 Der Gerätetest bedient die App auf einem Emulator bei GitHub. Er läuft nur auf Knopfdruck unter **Actions → Gerätetest → Run
-workflow**, dauert etwa 25 bis 35 Minuten und benutzt selbst erzeugte Testvideos.
+workflow**, dauert etwa 30 bis 40 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Einrichten
 
@@ -159,6 +160,7 @@ bis du weiter geschaut hast.
 
 Bei manchen Dateien zeigt sich erst nach dem Start, dass der Player darin nicht springen kann. Dann sucht die App die Sprungstellen
 im Hintergrund und springt danach an die gewünschte oder gespeicherte Stelle. Solange steht oben „Sprungstellen werden gesucht …“.
+Gefundene Sprungstellen merkt sich die App im Cache, beim nächsten Mal geht es sofort los.
 
 Hilft das alles nicht, öffne im Player **Tonspur und Untertitel** und ganz unten **Technische Angaben**. Dort steht, was wirklich in
 der Datei steckt, denn die Endung kann falsch sein. Mit **Kopieren** kannst du die Angaben in eine Fehlermeldung einfügen. Dateiname

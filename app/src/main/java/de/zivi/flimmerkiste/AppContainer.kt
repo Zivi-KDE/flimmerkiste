@@ -77,8 +77,8 @@ class AppContainer(private val context: Context) {
     /** Standbilder aus den Videos selbst, wenn es bei TMDB keines gibt. */
     val frames = FrameStore(context)
 
-    /** Sprungstellen für MKV-Dateien, die selbst keine enthalten. */
-    val seekIndexes = SeekIndexCache(context.contentResolver)
+    /** Sprungstellen für Dateien, die selbst keine brauchbaren enthalten. */
+    val seekIndexes = SeekIndexCache(context.contentResolver, File(context.cacheDir, "sprungstellen"))
 
     val library = LibraryRepository(
         store = JsonStore(File(directory, "bibliothek.json"), Library.serializer(), Library()),
@@ -166,6 +166,10 @@ class AppContainer(private val context: Context) {
 
     suspend fun setAutoplayNext(enabled: Boolean) {
         settingsStore.update { it.copy(autoplayNext = enabled) }
+    }
+
+    suspend fun setPipOnLeave(enabled: Boolean) {
+        settingsStore.update { it.copy(pipOnLeave = enabled) }
     }
 
     /** Prüft und speichert den Schlüssel. Wirft TmdbException, wenn TMDB ihn ablehnt oder nicht erreichbar ist. */

@@ -70,8 +70,22 @@ class TsIndexerTest {
     fun `gewöhnliche Datei`() {
         val index = index(groups(3_000))!!
         checkPoints(index)
-        assertTrue("Stellen: ${index.size}", index.size in 150..202)
+        assertTrue("Stellen: ${index.size}", index.size in 500..602)
         assertEquals(2_999 * 40_000L, index.durationUs)
+    }
+
+    @Test
+    fun `keine Lücke ist länger als 15 Sekunden`() {
+        // Der zweite Teil hat eine sehr niedrige Datenrate: Je Gruppe vergehen zwei Sekunden.
+        val sparse = ByteArray(300 * GROUP)
+        for (group in 0 until 300) {
+            packet(VIDEO, 1_000_000 + 1_000 * TICKS + group * 180_000L).copyInto(sparse, group * GROUP)
+            for (other in 1 until 10) packet(VIDEO).copyInto(sparse, group * GROUP + other * PACKET)
+        }
+        val index = TsIndexer(Bytes(groups(1_000) + sparse), places = 20).build()!!
+        val widest = index.timesUs.toList().zipWithNext { before, after -> after - before }.maxOrNull()!!
+        assertTrue("Größte Lücke: $widest", widest <= 15_000_000)
+        assertEquals(1_000 * 40_000L + 299 * 2_000_000L, index.durationUs)
     }
 
     @Test

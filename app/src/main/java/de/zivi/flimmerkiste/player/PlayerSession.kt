@@ -16,6 +16,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
@@ -61,7 +62,7 @@ class PlayerSession(
     private val context: Context,
     private val container: AppContainer,
     private val scope: CoroutineScope,
-    private val titleId: String,
+    val titleId: String,
     private var fileId: String,
     private var startOver: Boolean,
 ) {
@@ -102,6 +103,10 @@ class PlayerSession(
 
     val currentFileId: String get() = fileId
 
+    /** Ob die Wiedergabe läuft oder von selbst beginnt, sobald genug geladen ist. */
+    private var willPlay by mutableStateOf(false)
+    private var videoSize by mutableStateOf(VideoSize.UNKNOWN)
+
     private val subtitleCache = SubtitleCache(context)
     private var view: TitleView? = null
     private var current: VideoFile? = null
@@ -112,6 +117,9 @@ class PlayerSession(
 
     /** Stand beim Öffnen. Ohne Springen darf ihn keine frühere Stelle ersetzen. 0 nach "Von vorn". */
     private var savedPositionMs = 0L
+
+    /** Stelle beim letzten [onStop]. Gespeichert wird in den ersten Sekunden noch nichts, zurück soll es trotzdem. */
+    private var reopenAtMs: Long? = null
     private var tickJob: Job? = null
     private var loadJob: Job? = null
     private var countdownJob: Job? = null
@@ -159,6 +167,7 @@ class PlayerSession(
             .build()
         exoPlayer.addListener(listener)
         player = exoPlayer
+        willPlay = playWhenOpened
 
         tickJob = scope.launch {
             var ticks = 0
@@ -181,7 +190,8 @@ class PlayerSession(
         }
     }
 
-    fun onStop() {
+    /** @param staysPaused ob die Wiedergabe beim Zurückkehren angehalten bleibt, auch wenn sie gerade lief */
+    fun onStop(staysPaused: Boolean = false) {
         val exoPlayer = player ?: return
         save()
         val upcoming = next
@@ -190,8 +200,11 @@ class PlayerSession(
             fileId = upcoming.file.id
             playWhenOpened = false
         } else {
-            playWhenOpened = exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED
+            playWhenOpened =
+                !staysPaused && exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED
+            if (isOpened && exoPlayer.isCurrentMediaItemSeekable) reopenAtMs = exoPlayer.currentPosition
         }
+        willPlay = false
         cancelCountdown()
         tickJob?.cancel()
         loadJob?.cancel()
@@ -222,6 +235,7 @@ class PlayerSession(
         isOpened = false
         wasReady = false
         isBuffering = true
+        willPlay = playWhenOpened
         problem = null
         ignoreMissingAudio = false
         audioTracks = emptyList()
@@ -232,7 +246,8 @@ class PlayerSession(
 
         val saved = container.progress.load()[file.progressKey]
         savedPositionMs = if (startOver) 0L else saved?.positionMs ?: 0L
-        val start = (savedPositionMs - RESUME_REWIND_MS).coerceAtLeast(0L)
+        val start = ((reopenAtMs ?: savedPositionMs) - RESUME_REWIND_MS).coerceAtLeast(0L)
+        reopenAtMs = null
         startOver = false
         positionMs = start
         durationMs = saved?.durationMs ?: 0L
@@ -341,6 +356,25 @@ class PlayerSession(
 
     // Bedienung
 
+    fun pipState() = PipState(
+        mayEnter = PipRules.mayEnter(willPlay, countdown != null, problem != null, isFinished),
+        showsPause = willPlay,
+        aspect = PipRules.aspect(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio),
+    )
+
+    /** Der mittlere Knopf im kleinen Fenster. Während des Countdowns startet er gleich die nächste Folge. */
+    fun toggleFromPip() {
+        if (countdown != null) playNext() else togglePlay()
+    }
+
+    /** Spielt die offene Datei weiter. Liefert false, wenn es hier nichts fortzusetzen gibt. */
+    fun resume(): Boolean {
+        val exoPlayer = player ?: return false
+        if (problem != null || countdown != null || exoPlayer.playbackState == Player.STATE_ENDED) return false
+        if (isOpened) exoPlayer.play()
+        return true
+    }
+
     fun togglePlay() {
         val exoPlayer = player ?: return
         cancelCountdown()
@@ -408,7 +442,9 @@ class PlayerSession(
         // Ganz anhalten: So kann die alte Datei keine Position mehr melden, während die neue vorbereitet wird.
         player?.stop()
         isOpened = false
+        reopenAtMs = null
         playWhenOpened = true
+        willPlay = true
         loadJob?.cancel()
         loadJob = scope.launch { open(upcoming.file) }
     }
@@ -525,6 +561,7 @@ class PlayerSession(
         container.scope.launch { container.progress.setWatched(listOf(file), true) }
         // Danach darf ein verspätetes Speichern den Eintrag nicht mehr ändern.
         isOpened = false
+        willPlay = false
         if (durationMs > 0) positionMs = durationMs
         if (next == null) {
             isFinished = true
@@ -532,6 +569,8 @@ class PlayerSession(
         }
         if (container.settings.value?.autoplayNext == false) return
         countdownJob?.cancel()
+        // Sofort, damit das kleine Fenster auch in diesem Augenblick noch erscheinen darf.
+        countdown = COUNTDOWN_SECONDS
         countdownJob = scope.launch {
             for (second in COUNTDOWN_SECONDS downTo 1) {
                 countdown = second
@@ -544,7 +583,16 @@ class PlayerSession(
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             this@PlayerSession.isPlaying = isPlaying
-            if (!isPlaying) save()
+            if (isPlaying) willPlay = true else save()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            willPlay = playWhenReady
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            // Beim Wechsel der Datei meldet der Player kurz eine leere Größe.
+            if (videoSize.width > 0) this@PlayerSession.videoSize = videoSize
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -574,7 +622,7 @@ class PlayerSession(
             val file = current
             if (file != null && found?.isForced == true && isParsingError(error)) {
                 // Der erzwungene Index passt nicht zur Datei. Ohne ihn lief sie, nur eben ohne Springen.
-                container.seekIndexes.reject(file)
+                container.scope.launch { container.seekIndexes.reject(file) }
                 found = null
                 hasSearched = true
                 reopen(file)
@@ -852,7 +900,11 @@ class PlayerSession(
         private const val NOTICE_MS = 4_000L
 
         /** Formate, für die die App selbst Sprungstellen bauen kann. */
-        private val INDEXED_KINDS =
-            setOf(ContainerKind.FRAGMENTED_MP4, ContainerKind.MATROSKA, ContainerKind.MPEG_TS)
+        private val INDEXED_KINDS = setOf(
+            ContainerKind.FRAGMENTED_MP4,
+            ContainerKind.MATROSKA,
+            ContainerKind.MPEG_TS,
+            ContainerKind.FLV,
+        )
     }
 }

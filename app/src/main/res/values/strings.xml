@@ -90,6 +90,7 @@
     <string name="rescan">Jetzt neu einlesen</string>
     <string name="settings_playback">Wiedergabe</string>
     <string name="autoplay">Nächste Folge automatisch starten</string>
+    <string name="pip_on_leave">Beim Verlassen im kleinen Fenster weiterspielen</string>
     <string name="settings_tmdb">Titelbilder und Beschreibungen</string>
     <string name="tmdb_explanation">Bilder und Texte kommen von TMDB (themoviedb.org). Dafür brauchst du einen eigenen, kostenlosen Schlüssel: Lege dort ein Konto an, öffne in deinem Profil „Einstellungen“ und dann „API“ und kopiere den API-Schlüssel hierher. An TMDB gehen nur Titel und Jahr, nie deine Dateipfade.</string>
     <string name="tmdb_key">TMDB-Schlüssel</string>
@@ -114,6 +115,8 @@
     <string name="player_step" translatable="false">10</string>
     <string name="player_next">Nächste Folge</string>
     <string name="player_tracks">Tonspur und Untertitel</string>
+    <string name="player_pip">Kleines Fenster</string>
+    <string name="player_pip_blocked">Das kleine Fenster ist gerade nicht möglich. Vielleicht ist es in den Android-Einstellungen dieser App ausgeschaltet.</string>
     <string name="player_timeline">Zeitleiste</string>
     <string name="player_time">%1$s von %2$s</string>
     <string name="player_toggle_controls">Bedienung ein- oder ausblenden</string>

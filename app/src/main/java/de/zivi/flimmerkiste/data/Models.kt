@@ -71,6 +71,8 @@ data class Settings(
     val welcomeDone: Boolean = false,
     val tmdbKey: String = "",
     val autoplayNext: Boolean = true,
+    /** Beim Verlassen der App im kleinen Fenster weiterspielen. */
+    val pipOnLeave: Boolean = true,
 ) {
     /** Schützt davor, dass der Schlüssel über eine Textausgabe irgendwo landet. */
     override fun toString(): String = "Settings(folders=${folders.size})"

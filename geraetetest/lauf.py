@@ -141,6 +141,26 @@ def springt(film, name, dauer, bildname, angaben=()):
     # Der Player beginnt zwei Sekunden vor der alten Stelle.
     pruefe(f"{name}: setzt fort ({wieder} s)", wieder >= weiter - 4)
 
+def ist_klein(): return "mWindowingMode=pinned" in adb("shell", "dumpsys", "activity", "activities")
+
+def kleines_fenster(film):
+    """Verlässt die App beim Abspielen und bei Pause. Nur beim Abspielen darf ein kleines Fenster bleiben."""
+    adb("shell", "am", "force-stop", PAKET); start()
+    reiter("Filme"); tippe(film); tippe("^Von vorn$"); warte_ton()
+    pruefe("Kleines Fenster: lässt sich vorher anhalten", halte_an()); vorher, _ = stelle()
+    pruefe("Kleines Fenster: Knopf im Player", bool(finde("^Kleines Fenster$")))
+    tippe("^Abspielen$"); warte_ton()
+    adb("shell", "input", "keyevent", "HOME"); time.sleep(12); bild("16j-kleines-fenster")
+    pruefe("Kleines Fenster: erscheint beim Verlassen", ist_klein())
+    pruefe("Kleines Fenster: Ton läuft weiter", laeuft())
+    # Die App zeigt wieder die Detailseite. Dort geht es mit derselben Datei im großen Player weiter.
+    start(); tippe("^Fortfahren$"); time.sleep(3)
+    pruefe("Kleines Fenster: wird wieder groß", not ist_klein())
+    pruefe("Kleines Fenster: danach anhalten", halte_an()); nachher, _ = stelle(); bild("16k-wieder-gross")
+    pruefe(f"Kleines Fenster: Zeit lief weiter ({vorher} s auf {nachher} s)", nachher >= vorher + 12)
+    adb("shell", "input", "keyevent", "HOME"); time.sleep(4); bild("16l-pause-verlassen")
+    pruefe("Kleines Fenster: bei Pause keines", not ist_klein())
+
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c"); start()
 pruefe("Willkommen erscheint", warte("Willkommen")); bild("01-willkommen")
@@ -204,6 +224,8 @@ springt("Steinmeer", "MP4 aus HLS-Stücken", 300, "16f-hls-stuecke")
 # Falsche Endung, und der Player hält beide für nicht springbar. Die App baut den Index erst nach dem Start.
 springt("Sternwarte", "TS mit Resten am Ende", 300, "16g-ts", ["Format: MPEG-TS", "Springen: ja, erzwungener Index", "Erste Bytes: 47 "])
 springt("Salzlager", "MKV mit leeren Cues", 300, "16h-leere-cues", ["Format: MKV", "Springen: ja, erzwungener Index"])
+springt("Kiesgrube", "FLV ohne Schlüsselbildliste", 300, "16i-flv", ["Format: FLV", "Springen: ja, erzwungener Index", "Erste Bytes: 46 4C 56 "])
+kleines_fenster("Steinmeer")
 adb("shell", "am", "force-stop", PAKET); start()
 reiter("Filme"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()

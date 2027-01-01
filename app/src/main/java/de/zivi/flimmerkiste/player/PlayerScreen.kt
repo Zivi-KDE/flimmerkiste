@@ -2,6 +2,7 @@ package de.zivi.flimmerkiste.player
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.graphics.Rect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -82,7 +83,7 @@ private const val HINT_MS = 700L
 private const val FACTS_REFRESH_MS = 1_000L
 
 @Composable
-fun PlayerScreen(session: PlayerSession, onClose: () -> Unit) {
+fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Unit, onClose: () -> Unit) {
     var showControls by remember { mutableStateOf(true) }
     var showTracks by remember { mutableStateOf(false) }
     // Zählt Berührungen, damit die Bedienung danach wieder die volle Zeit sichtbar bleibt.
@@ -97,6 +98,7 @@ fun PlayerScreen(session: PlayerSession, onClose: () -> Unit) {
     }
 
     LaunchedEffect(session.isFinished) { if (session.isFinished) onClose() }
+    LaunchedEffect(pip.departures, pip.isActive) { showTracks = false }
     // Steht die Wiedergabe, etwa am Ende einer Folge, bleibt die Bedienung sichtbar.
     LaunchedEffect(session.isPlaying, session.isBuffering) {
         if (!session.isPlaying && !session.isBuffering) showControls = true
@@ -130,69 +132,82 @@ fun PlayerScreen(session: PlayerSession, onClose: () -> Unit) {
                         // Tippen übernimmt die Compose-Ebene darüber.
                         isClickable = false
                         isFocusable = false
+                        // Diese Fläche zeigt nur das Bild, ohne schwarze Ränder.
+                        videoSurfaceView?.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                            val bounds = Rect()
+                            if (view.getGlobalVisibleRect(bounds)) pip.updateBounds(bounds)
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
                 onRelease = { it.player = null },
                 update = { it.player = session.player },
             )
-            TapLayer(
-                onTap = {
-                    showControls = !showControls
-                    touches++
-                },
-                onDoubleTap = { forward ->
-                    hint = if (forward) R.string.player_hint_forward else R.string.player_hint_rewind
-                    step(forward)
-                },
-            )
-            hint?.let { text ->
-                Text(
-                    text = stringResource(text),
-                    modifier = Modifier
-                        .align(
-                            if (text == R.string.player_hint_forward) Alignment.CenterEnd else Alignment.CenterStart,
-                        )
-                        .padding(horizontal = 72.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), CardShape)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.titleMedium,
+            // Im kleinen Fenster ist nur das Bild zu sehen. Die Knöpfe dort kommen von Android.
+            if (!pip.isActive) {
+                TapLayer(
+                    onTap = {
+                        showControls = !showControls
+                        touches++
+                    },
+                    onDoubleTap = { forward ->
+                        hint = if (forward) R.string.player_hint_forward else R.string.player_hint_rewind
+                        step(forward)
+                    },
                 )
+                hint?.let { text ->
+                    Text(
+                        text = stringResource(text),
+                        modifier = Modifier
+                            .align(
+                                if (text == R.string.player_hint_forward) {
+                                    Alignment.CenterEnd
+                                } else {
+                                    Alignment.CenterStart
+                                },
+                            )
+                            .padding(horizontal = 72.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), CardShape)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                if (session.isBuffering && session.problem == null) {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center).size(72.dp))
+                }
+                AnimatedVisibility(
+                    visible = showControls && !isWaiting,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Controls(
+                        session = session,
+                        onClose = onClose,
+                        onStep = step,
+                        onTouch = { touches++ },
+                        onTracks = { showTracks = true },
+                        onPip = onPip.takeIf { pip.isSupported },
+                    )
+                }
+                session.notice?.let { text ->
+                    Text(
+                        text = stringResource(text),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .safeDrawingPadding()
+                            .padding(top = 72.dp, start = 24.dp, end = 24.dp)
+                            .background(Color.Black.copy(alpha = 0.7f), CardShape)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                CountdownCard(session, onClose)
+                ProblemCard(session, onClose)
             }
-            if (session.isBuffering && session.problem == null) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center).size(72.dp))
-            }
-            AnimatedVisibility(
-                visible = showControls && !isWaiting,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Controls(
-                    session = session,
-                    onClose = onClose,
-                    onStep = step,
-                    onTouch = { touches++ },
-                    onTracks = { showTracks = true },
-                )
-            }
-            session.notice?.let { text ->
-                Text(
-                    text = stringResource(text),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .safeDrawingPadding()
-                        .padding(top = 72.dp, start = 24.dp, end = 24.dp)
-                        .background(Color.Black.copy(alpha = 0.7f), CardShape)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    textAlign = TextAlign.Center,
-                )
-            }
-            CountdownCard(session, onClose)
-            ProblemCard(session, onClose)
         }
     }
-    if (showTracks) TracksDialog(session, onDismiss = { showTracks = false })
+    if (showTracks && !pip.isActive) TracksDialog(session, onDismiss = { showTracks = false })
 }
 
 @Composable
@@ -234,6 +249,8 @@ private fun Controls(
     onStep: (forward: Boolean) -> Unit,
     onTouch: () -> Unit,
     onTracks: () -> Unit,
+    /** null, wenn das Gerät kein kleines Fenster kann. */
+    onPip: (() -> Unit)?,
 ) {
     val shade = Color.Black
     Box(Modifier.fillMaxSize()) {
@@ -264,6 +281,7 @@ private fun Controls(
                     )
                 }
             }
+            if (onPip != null) SymbolButton(R.drawable.ic_pip, R.string.player_pip, onPip)
             SymbolButton(R.drawable.ic_tracks, R.string.player_tracks, onTracks)
             if (session.next != null) {
                 SymbolButton(R.drawable.ic_next, R.string.player_next, onClick = { session.playNext() })

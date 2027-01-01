@@ -25,9 +25,10 @@ internal object TsPackets {
 /**
  * Baut Sprungstellen für MPEG-TS-Dateien, in denen Media3 an Anfang oder Ende keine Zeitmarke (PCR) findet.
  *
- * Gelesen wird nur an gleichmäßig verteilten Stellen. Die Zeit einer Stelle ist der Abstand zur ersten Marke.
+ * Gelesen wird nur an gleichmäßig verteilten Stellen, in zu langen Lücken noch einmal dazwischen. Die Zeit einer
+ * Stelle ist der Abstand zur ersten Marke.
  *
- * @param places Anzahl der Stellen, an denen gesucht wird
+ * @param places Anzahl der gleichmäßig verteilten Stellen
  * @param shouldStop beendet die Suche vorzeitig. Was bis dahin gefunden wurde, zählt trotzdem, aber die Dauer
  * bleibt dann unbekannt.
  */
@@ -52,6 +53,7 @@ class TsIndexer(
         found += first
         if (last != null) found += last
         val isComplete = probe(first.position, found)
+        if (isComplete) fillGaps(found)
 
         // Die Datei beginnt schon vor der ersten Marke.
         val positions = arrayListOf(0L)
@@ -83,26 +85,43 @@ class TsIndexer(
 
     // Suche
 
-    /**
-     * Erst grob über die ganze Datei, dann immer feiner. So taugt auch ein abgebrochener Durchlauf.
-     *
-     * @return false nach einem Abbruch
-     */
+    /** Liefert false nach einem Abbruch. */
     private fun probe(start: Long, found: MutableList<Clock>): Boolean {
         val span = source.size - start
         // Aufgerundet, damit zwischen zwei Abschnitten kein Byte ausgelassen wird.
         val limit = (span / places + 1).coerceAtMost(MAX_SCAN)
-        var stride = COARSE_STRIDE
-        while (stride >= 1) {
-            for (place in stride until places step stride) {
-                if (stride != COARSE_STRIDE && place % (stride * 2) == 0) continue
-                if (shouldStop()) return false
-                val from = start + span * place / places
-                findForward(from, minOf(from + limit, source.size))?.let { found += it }
-            }
-            stride /= 2
+        for (place in coarseToFine(places)) {
+            if (shouldStop()) return false
+            val from = start + span * place / places
+            findForward(from, minOf(from + limit, source.size))?.let { found += it }
         }
         return !shouldStop()
+    }
+
+    /**
+     * Halbiert Lücken, die länger als [MAX_GAP_TICKS] sind. Sie entstehen in sehr langen Dateien und dort, wo die
+     * Datenrate niedrig ist. Ein Abbruch schadet nicht, die Lücke bleibt dann nur größer.
+     */
+    private fun fillGaps(found: MutableList<Clock>) {
+        val open = ArrayList<Pair<Clock, Clock>>()
+        fun addIfWide(before: Clock, after: Clock) {
+            val step = (after.ticks - before.ticks) and CLOCK_MASK
+            // Mehr als die halbe Zählung ist ein Rücksprung und keine Lücke.
+            if (step > MAX_GAP_TICKS && step <= CLOCK_MASK / 2) open += before to after
+        }
+        found.distinctBy { it.position }.sortedBy { it.position }.zipWithNext { before, after -> addIfWide(before, after) }
+
+        var left = MAX_EXTRA_PLACES
+        while (open.isNotEmpty() && left > 0 && !shouldStop()) {
+            left--
+            val (before, after) = open.removeAt(open.lastIndex)
+            val middle = before.position + (after.position - before.position) / 2
+            val clock = findForward(middle, minOf(middle + MAX_SCAN, after.position)) ?: continue
+            if (clock.position <= before.position || clock.position >= after.position) continue
+            found += clock
+            addIfWide(before, clock)
+            addIfWide(clock, after)
+        }
     }
 
     private fun findForward(from: Long, until: Long): Clock? {
@@ -163,8 +182,12 @@ class TsIndexer(
     }
 
     private companion object {
-        const val DEFAULT_PLACES = 200
-        const val COARSE_STRIDE = 16
+        /** Bei einem Film von zweieinhalb Stunden liegt damit alle 15 Sekunden eine Stelle. */
+        const val DEFAULT_PLACES = 600
+        const val MAX_EXTRA_PLACES = 600
+
+        /** Weiter soll ein Sprung nicht vor dem Ziel beginnen: 15 Sekunden. */
+        const val MAX_GAP_TICKS = 15L * 90_000
         const val UNKNOWN_PID = -1
 
         /** Mindestlänge des Zusatzfelds mit Zeitmarke: ein Byte für die Merkmale, sechs für die Marke. */

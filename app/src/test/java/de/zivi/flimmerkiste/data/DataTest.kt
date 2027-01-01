@@ -272,6 +272,21 @@ class JsonStoreTest {
     }
 
     @Test
+    fun unreadableFileIsNeverOverwritten() {
+        runBlocking {
+            // Ein Ordner an dieser Stelle lässt sich nicht als Datei lesen und steht für einen Lesefehler.
+            val file = File(folder.root, "daten.json")
+            file.mkdirs()
+            File(file, "inhalt").writeText("wichtig")
+            val store = store(file)
+            assertEquals(emptyMap<String, Progress>(), store.load())
+            store.update { it + ("b" to Progress(positionMs = 1)) }
+            assertEquals("wichtig", File(folder.root, "daten.json.gesichert1/inhalt").readText())
+            assertEquals(setOf("b"), store(file).load().keys)
+        }
+    }
+
+    @Test
     fun parallelUpdatesAreNotLost() {
         runBlocking {
             val file = File(folder.root, "daten.json")

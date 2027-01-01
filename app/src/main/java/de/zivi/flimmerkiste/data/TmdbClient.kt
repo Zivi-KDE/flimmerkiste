@@ -163,6 +163,9 @@ class TmdbClient(private val storedKey: suspend () -> String) {
             return Response(code, body, connection.getHeaderField("Retry-After")?.toLongOrNull())
         } catch (_: IOException) {
             throw TmdbException(TmdbProblem.OFFLINE)
+        } catch (_: SecurityException) {
+            // Manche Systeme können einer App den Zugang zum Internet entziehen.
+            throw TmdbException(TmdbProblem.OFFLINE)
         } catch (_: IllegalArgumentException) {
             // Ein Schlüssel mit unerlaubten Zeichen, etwa einem Zeilenumbruch.
             throw TmdbException(TmdbProblem.BAD_KEY)

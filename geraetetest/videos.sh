@@ -33,6 +33,8 @@ head -c 3000000 /dev/zero >> "$F/Die Sternwarte (2012).mp4"
 # MKV mit leerem Verzeichnis
 ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f matroska "$F/Das Salzlager (2011).mp4"
 python3 "$(dirname "$0")/leere_cues.py" "$F/Das Salzlager (2011).mp4"
+# FLV mit falscher Endung. Die Dauer steht im Kopf, eine Liste der Schlüsselbilder nicht.
+ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f flv "$F/Die Kiesgrube (2010).mp4"
 v "$S/Staffel 1/Hafenlichter.S01E01.Ankunft.mkv" 25
 v "$S/Staffel 1/Hafenlichter.S01E02.mkv" 25
 v "$S/Staffel 2/Hafenlichter.S02E01.mkv" 25

@@ -20,7 +20,8 @@ import kotlinx.serialization.json.Json
  * Hält einen Wert im Speicher und als JSON-Datei.
  *
  * Geschrieben wird zuerst in eine Nebendatei, die dann in einem Schritt an die richtige Stelle rückt.
- * Eine beschädigte Datei wird zur Seite gelegt und durch den Startwert ersetzt.
+ * Eine beschädigte Datei wird zur Seite gelegt und durch den Startwert ersetzt. Auch eine, die sich nur nicht
+ * lesen ließ, wird nie überschrieben, sondern vorher umbenannt.
  */
 class JsonStore<T : Any>(
     private val file: File,
@@ -30,6 +31,9 @@ class JsonStore<T : Any>(
     private val mutex = Mutex()
     private var loaded = false
     private var dirty = false
+
+    /** Die Datei ließ sich nicht lesen, kann aber in Ordnung sein. Vor dem Schreiben muss sie in Sicherheit. */
+    private var mustRescue = false
 
     private val mutableState = MutableStateFlow<T?>(null)
 
@@ -75,27 +79,48 @@ class JsonStore<T : Any>(
 
     private fun read(): T {
         if (!file.exists()) return default
-        return try {
-            json.decodeFromString(serializer, file.readText())
-        } catch (_: IOException) {
-            default
-        } catch (_: IllegalArgumentException) {
-            // SerializationException gehört dazu.
-            setAside()
-            default
+        repeat(READ_ATTEMPTS) { attempt ->
+            if (attempt > 0) Thread.sleep(RETRY_MS)
+            try {
+                return json.decodeFromString(serializer, file.readText())
+            } catch (_: IOException) {
+                // Vielleicht klappt es gleich.
+            } catch (_: IllegalArgumentException) {
+                // SerializationException gehört dazu.
+                mustRescue = !setAside()
+                return default
+            }
         }
+        mustRescue = true
+        return default
     }
 
-    private fun setAside() {
+    private fun setAside(): Boolean =
         try {
             val target = File(file.parentFile, file.name + ".defekt")
             Files.move(file.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            true
         } catch (_: IOException) {
-            // Dann wird die Datei beim nächsten Schreiben ersetzt.
+            false
+        }
+
+    /** Legt die ungelesene Datei unter einem freien Namen ab. Eine frühere Sicherung wird nie ersetzt. */
+    private fun rescue(): Boolean {
+        if (!file.exists()) return true
+        return try {
+            val target = generateSequence(1) { it + 1 }
+                .map { File(file.parentFile, "${file.name}.gesichert$it") }
+                .first { !it.exists() }
+            Files.move(file.toPath(), target.toPath())
+            true
+        } catch (_: IOException) {
+            false
         }
     }
 
     private fun write(value: T): Boolean {
+        if (mustRescue && !rescue()) return false
+        mustRescue = false
         val temporary = File(file.parentFile, file.name + ".neu")
         return try {
             file.parentFile?.mkdirs()
@@ -118,6 +143,9 @@ class JsonStore<T : Any>(
     }
 
     private companion object {
+        const val READ_ATTEMPTS = 3
+        const val RETRY_MS = 100L
+
         val json = Json {
             ignoreUnknownKeys = true
             coerceInputValues = true
