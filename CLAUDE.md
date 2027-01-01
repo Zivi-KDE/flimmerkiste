@@ -1,6 +1,7 @@
 # Flimmerkiste
 
-Private Android-App, die Filme und Serien vom Handy oder der SD-Karte zeigt und abspielt. Sie wird nicht veröffentlicht.
+Freie Android-App (MIT-Lizenz) zum Abspielen eigener Videodateien. Sie zeigt Filme und Serien vom Handy oder der SD-Karte. Das Repo
+ist für die Öffentlichkeit gedacht: Nichts Privates in Code, Tests, Bilder oder Texte schreiben.
 
 ## Bauen
 
@@ -10,9 +11,11 @@ Private Android-App, die Filme und Serien vom Handy oder der SD-Karte zeigt und 
 - Alle Versionen stehen in `gradle/libs.versions.toml`, die Gradle-Version im Workflow.
 - AGP 9 bringt Kotlin mit. `org.jetbrains.kotlin.android` nicht anwenden. Die Kotlin-Version wird in der obersten
   `build.gradle.kts` über den Classpath angehoben und muss zum Compose- und Serialisierungs-Plugin passen.
+- Die Signatur-Secrets gibt es nur bei Läufen auf `main`. Workflows nie mit `pull_request_target` starten und Secrets nie in Läufen
+  für Pull Requests benutzen.
 
 Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`) läuft nur auf Knopfdruck unter Actions, dauert
-etwa 10 bis 15 Minuten und benutzt selbst erzeugte Testvideos.
+etwa 15 bis 20 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
 
@@ -30,6 +33,8 @@ etwa 10 bis 15 Minuten und benutzt selbst erzeugte Testvideos.
 | `player/` | `PlayerSession` steuert den ExoPlayer, `PlayerScreen` zeigt die Bedienung |
 | `player/MatroskaIndexer.kt` | Sprungstellen für MKV ohne Cues. Reines Kotlin |
 | `player/IndexedExtractors.kt`, `SeekIndexCache.kt` | Reichen diese Sprungstellen an Media3 weiter |
+| `player/Mp4DurationReader.kt` | Dauer von MP4-Dateien in Stücken. Reines Kotlin |
+| `player/FileSource.kt` | Liest Videodateien stückweise für die beiden Kotlin-Klassen |
 | `ui/` | Bildschirme in Compose. `Navigation.kt` hält einen einfachen Stapel von Routen |
 
 Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateFlow` im Container, dann Compose.
@@ -48,5 +53,6 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
 - Lässt sich eine Datei nicht springen, darf eine frühere Stelle den gespeicherten Stand nicht ersetzen
   (`WatchLogic.keepsSavedPosition`).
 - Wer die Suche bei TMDB verbessert, erhöht `FetchRules.SEARCH_VERSION`. Dann werden erfolglose Suchen sofort wiederholt.
-- Die App lädt keine Videos aus dem Internet und bindet keine Webseiten an.
+- Die App lädt keine Videos aus dem Internet und bindet keine Webseiten an. Auch Texte und README nennen keine Bezugsquellen.
+- Eine geschätzte Dauer darf nie zu kurz sein, sonst gilt ein Film zu früh als gesehen. Im Zweifel bleibt sie unbekannt.
 - `removeLast()`, `removeFirst()` und `reversed()` auf veränderbaren Listen meiden. Sie stürzen auf älteren Android-Versionen ab.

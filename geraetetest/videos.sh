@@ -11,6 +11,9 @@ v "$F/2071.Mondfahrt.2021.German.DL.1080p.BluRay.x264-GRUPPE.mp4" 60
 # Durch die Pipe kann ffmpeg nicht zurückspringen. So entsteht eine Datei ohne Cues und ohne Dauer.
 ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=120" -f lavfi -i "sine=f=330:d=120" -c:v libx264 -pix_fmt yuv420p -g 24 \
   -preset ultrafast -c:a aac -f matroska -live 1 - | cat > "$F/Die Sandbank (2018).mkv"
+# Eine MP4-Datei in Stücken. Im Kopf steht dann keine Dauer.
+ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=120" -f lavfi -i "sine=f=330:d=120" -c:v libx264 -profile:v main -pix_fmt yuv420p \
+  -g 24 -preset ultrafast -c:a aac -movflags +frag_keyframe+empty_moov+default_base_moof "$F/Der Wolkenhafen (2017).mp4"
 v "$S/Staffel 1/Hafenlichter.S01E01.Ankunft.mkv" 25
 v "$S/Staffel 1/Hafenlichter.S01E02.mkv" 25
 v "$S/Staffel 2/Hafenlichter.S02E01.mkv" 25
