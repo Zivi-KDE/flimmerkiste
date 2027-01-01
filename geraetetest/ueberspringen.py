@@ -53,7 +53,9 @@ if k: x, y = mitte(k); adb("shell", "input", "tap", str(x), str(y)); time.sleep(
 pruefe("Folge 2 beginnt", warte(r"S1 F2", 10) or (adb("shell", "input", "tap", "800", "220") is not None and warte(r"S1 F2", 5)))
 k = text_knopf("Rückblick überspringen", 15); bild("u04-rueckblick"); druecke("Rückblick überspringen", 10); halte_an(); s, _ = stelle()
 pruefe(f"Folge 2: hinter dem Rückblick ({s} s)", 23 <= s <= 32)
-tippe("^Abspielen$"); k = text_knopf("Intro überspringen", 20); time.sleep(.5); bild("u05-intro"); druecke("Intro überspringen", 15); halte_an(); s, _ = stelle()
+tippe("^Abspielen$"); k = text_knopf("Intro überspringen", 20); pruefe("Folge 2: Knopf für das Intro", bool(k)); bild("u05-intro")
+if k: x, y = mitte(k); adb("shell", "input", "tap", str(x), str(y)); time.sleep(1.5)
+halte_an(); s, _ = stelle()
 pruefe(f"Folge 2: hinter dem Intro ({s} s)", 53 <= s <= 63)
 a = angaben("u06-angaben-folge2"); print(a)
 pruefe("Folge 2 (MP4 in Stücken): Rückblick erkannt", passt(a.get("Rückblick"), 0, 25, "erkannt"))
@@ -69,7 +71,9 @@ pruefe("Folge 4: Intro aus Kapiteln", passt(a.get("Intro"), 36, 60, "aus der Dat
 # Von Hand: abschalten und zurücksetzen
 tippe("^Tonspur und Untertitel$")
 for _ in range(4): adb("shell", "input", "swipe", "1200", "650", "1200", "420", "300"); time.sleep(1)
-tippe("^Stimmt nicht$"); weg = [k["text"] for k in knoten() if "gibt es hier nicht" in k.get("text", "")]
+tippe("^Stimmt nicht$")
+for _ in range(2): adb("shell", "input", "swipe", "1200", "420", "1200", "600", "300"); time.sleep(1)
+weg = [k["text"] for k in knoten() if "gibt es hier nicht" in k.get("text", "")]
 pruefe(f"Von Hand: abgeschaltet {weg}", len(weg) == 1)
 tippe("^Zurücksetzen$"); pruefe("Von Hand: zurückgesetzt", not finde("gibt es hier nicht")); tippe("^Schließen$", 5, False)
 
