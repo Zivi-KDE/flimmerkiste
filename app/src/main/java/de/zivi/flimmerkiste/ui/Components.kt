@@ -145,8 +145,8 @@ fun PosterCard(view: TitleView, onClick: () -> Unit, modifier: Modifier = Modifi
             .clip(CardShape)
             .clickable(onClick = onClick)
             .aspectRatio(2f / 3f),
-        // Nur bei Filmen. Serien haben hier keine einzelne Datei.
-        frameOf = view.title.movieFiles.firstOrNull(),
+        // Bei Serien steht die erste Folge für das Ganze.
+        frameOf = view.title.files.firstOrNull(),
         nameOnFrame = true,
     )
 }

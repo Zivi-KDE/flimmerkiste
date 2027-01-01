@@ -59,6 +59,7 @@ class PlayerActivity : ComponentActivity() {
             activity = this,
             onStep = { session.seekBy(it) },
             onToggle = { session.toggleFromPip() },
+            onSkip = { session.skip() },
         )
         pip.register()
         scope.launch {

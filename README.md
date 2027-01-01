@@ -8,12 +8,25 @@ zeigt sie mit Titelbildern an und merkt sich, wo du aufgehört hast. Sie läuft 
 > and descriptions are optional and need your own TMDB API key. The app contains no content, downloads no videos and has no ads or
 > tracking. The user interface is in German. To install it, download the APK from the Releases page.
 
+<p>
+  <img src="bilder/start.png" alt="Startseite" width="24%">
+  <img src="bilder/filme.png" alt="Filme" width="24%">
+  <img src="bilder/film.png" alt="Detailseite eines Films" width="24%">
+  <img src="bilder/serie.png" alt="Folgen einer Serie" width="24%">
+</p>
+
+![Player mit dem Knopf zum Überspringen des Rückblicks](bilder/player.png)
+
+*Die Titel und Bilder sind für diese Aufnahmen erfunden.*
+
 ## Funktionen
 
 - Erkennt Titel, Jahr, Staffel und Folge aus den Dateinamen
 - Setzt Filme und Folgen an der alten Stelle fort und bietet die nächste Folge an
 - Spielt unter anderem MKV, MP4, WebM und MPEG-TS, auch Dateien ohne Verzeichnis zum Springen
+- Überspringt Intro, Rückblick und Abspann auf Knopfdruck oder auf Wunsch von selbst
 - Spielt im kleinen Fenster weiter, wenn du die App verlässt (in den Einstellungen abschaltbar)
+- Hält an, solange eine andere App das Mikrofon benutzt, etwa für Spracheingabe, Sprachnachricht oder Videoaufnahme
 - Tonspuren und Untertitel zum Umschalten, auch aus `.srt`-Dateien
 - Titelbilder und Beschreibungen von TMDB mit eigenem Schlüssel, sonst Standbilder aus den Videos
 - Suche und automatisches Einlesen neuer Dateien
@@ -93,7 +106,7 @@ Aus demselben Grund lässt sich eine selbst gebaute APK nicht über eine Fassung
 
 ### Gerätetest
 
-Der Gerätetest bedient die App auf einem Emulator bei GitHub. Er läuft nur auf Knopfdruck unter **Actions → Gerätetest → Run
+Der Gerätetest bedient die App auf einem Emulator bei GitHub. Ein Teil prüft das Abspielen, der andere das Überspringen und das Mikrofon. Er läuft nur auf Knopfdruck unter **Actions → Gerätetest → Run
 workflow**, dauert etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Einrichten
@@ -151,6 +164,21 @@ Serien/
 - Unterstützte Endungen: mkv, mp4, m4v, avi, webm, mov, ts.
 
 Stimmt ein Titelbild nicht, hilft auf der Detailseite **Falscher Treffer?**.
+
+## Intro, Rückblick und Abspann überspringen
+
+Der Knopf erscheint von selbst, sobald die App eine Stelle kennt. Sie nutzt dafür mehrere Wege:
+
+1. **Kapitel:** Heißt ein Kapitel in der Datei zum Beispiel „Intro“, „Rückblick“ oder „Abspann“, gilt das. Auch englische Namen gehen.
+2. **Ton:** Sonst vergleicht die App den Ton mehrerer Folgen. Was am Anfang gleich klingt, ist das Intro, was am Ende gleich klingt,
+   der Abspann. Ein Rückblick besteht aus kurzen Stellen, die es in früheren Folgen schon gab.
+3. **Bild:** Wechselt die Musik im Abspann jedes Mal, sucht die App nach heller Schrift auf dunklem Grund.
+4. **Von Hand:** Im Player unter **Tonspur und Untertitel** kannst du Anfang und Ende selbst festlegen oder einen falschen Fund
+   abschalten. Ein festgelegtes Intro sucht die App dann auch in den anderen Folgen der Staffel.
+
+Dafür braucht es mindestens zwei Folgen derselben Staffel auf dem Handy. Beim ersten Mal dauert die Suche etwas, sie läuft neben der
+Wiedergabe. Während du eine Folge schaust, bereitet die App schon die nächste vor. Liegt über einem Rückblick viel neue Musik oder ein
+Sprecher, findet sie ihn manchmal nicht. Dann erscheint einfach kein Knopf. Alles bleibt auf dem Handy.
 
 ## Wenn ein Video nicht läuft
 

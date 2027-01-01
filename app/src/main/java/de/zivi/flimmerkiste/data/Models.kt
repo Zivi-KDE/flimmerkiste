@@ -73,6 +73,12 @@ data class Settings(
     val autoplayNext: Boolean = true,
     /** Beim Verlassen der App im kleinen Fenster weiterspielen. */
     val pipOnLeave: Boolean = true,
+    /** Intro, Rückblick und Abspann suchen und dafür einen Knopf zeigen. */
+    val skipButtons: Boolean = true,
+    /** Intro und Rückblick ohne Knopfdruck überspringen. */
+    val skipAlone: Boolean = false,
+    /** Anhalten, solange eine App das Mikrofon benutzt. */
+    val pauseOnRecording: Boolean = true,
 ) {
     /** Schützt davor, dass der Schlüssel über eine Textausgabe irgendwo landet. */
     override fun toString(): String = "Settings(folders=${folders.size})"
