@@ -370,7 +370,12 @@ class PlayerSession(
         if (playerDuration(exoPlayer) != null) return
         durationJob?.cancel()
         durationJob = scope.launch {
-            val measured = VideoProbe.durationMs(context, Uri.parse(file.uri)) ?: return@launch
+            val uri = Uri.parse(file.uri)
+            // Bei MP4 in Stücken nennt Android keine brauchbare Dauer. Deshalb zählt zuerst die eigene Rechnung.
+            // Für alle anderen Dateien liefert sie schnell null.
+            val measured = context.contentResolver.fragmentedMp4DurationMs(uri)
+                ?: VideoProbe.durationMs(context, uri)
+                ?: return@launch
             val running = player ?: return@launch
             if (playerDuration(running) == null) durationMs = measured
         }
@@ -394,7 +399,7 @@ class PlayerSession(
         container.scope.launch { container.progress.setWatched(listOf(file), true) }
         // Danach darf ein verspätetes Speichern den Eintrag nicht mehr ändern.
         isOpened = false
-        positionMs = durationMs
+        if (durationMs > 0) positionMs = durationMs
         if (next == null) {
             isFinished = true
             return

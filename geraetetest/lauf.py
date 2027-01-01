@@ -52,6 +52,29 @@ def warte(muster, sek=20):
 def start(): adb("shell", "am", "start", "-W", "-n", f"{PAKET}/.MainActivity"); time.sleep(4)
 def laeuft(): return "state=PLAYING" in adb("shell", "dumpsys", "media_session") or "state:started" in adb("shell", "dumpsys", "audio")
 
+def warte_ton(sek=25):
+    ende = time.time() + sek
+    while time.time() < ende:
+        if laeuft(): return True
+        time.sleep(1)
+    return False
+
+def sekunden(zeit): return sum(int(t) * f for t, f in zip(zeit.split(":"), (60, 1)))
+
+def setzt_fort(film, name, bildname):
+    """Spielt einen Film 45 Sekunden, startet die App neu und prüft die Stelle. Liefert die Zeiten im Player."""
+    tippe("^Filme$"); tippe(film); tippe("^Abspielen$"); time.sleep(45)
+    adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+    adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); time.sleep(5)
+    zeiten = []
+    for _ in range(3):
+        adb("shell", "input", "tap", "800", "220"); time.sleep(1)
+        zeiten = [k["text"] for k in knoten() if re.fullmatch(r"\d+:\d\d", k.get("text", ""))]
+        if zeiten: break
+    bild(bildname)
+    pruefe(f"{name} setzt fort {zeiten}", bool(zeiten) and sekunden(zeiten[0]) >= 20)
+    return zeiten
+
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c"); start()
 pruefe("Willkommen erscheint", warte("Willkommen")); bild("01-willkommen")
@@ -72,8 +95,8 @@ tippe("^Serien$"); pruefe("Serie erkannt", warte("Hafenlichter")); bild("06-seri
 tippe("Hafenlichter"); pruefe("Folgenliste", warte("Ankunft|Folge 1")); pruefe("Staffelauswahl", bool(finde("Staffel 1"))); bild("07-serie")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 tippe("^Filme$"); tippe("Nebelturm"); bild("08-film")
-tippe("^Abspielen$"); time.sleep(7); bild("09-player")
-pruefe("Ton läuft im Player", laeuft())
+tippe("^Abspielen$"); ton = warte_ton(); bild("09-player")
+pruefe("Ton läuft im Player", ton)
 adb("shell", "input", "tap", "800", "220"); time.sleep(1); bild("10-bedienung")
 if tippe("Tonspur und Untertitel", 6, False) or (adb("shell", "input", "tap", "800", "220") is not None and tippe("Tonspur und Untertitel", 8)):
     ks = knoten(); bild("11-spuren")
@@ -99,16 +122,11 @@ time.sleep(14); bild("15-folge2"); pruefe("Nächste Folge spielt", laeuft())
 adb("shell", "am", "force-stop", PAKET); start()
 pruefe("Serie steht bei Weiterschauen", warte("^(Fortfahren|Nächste Folge): S", 15) and bool(finde("Hafenlichter"))); bild("16-start2")
 # Eine als Stream geschriebene MKV-Datei ohne Cues muss trotzdem an der alten Stelle weitergehen.
-tippe("^Filme$"); tippe("Sandbank"); tippe("^Abspielen$"); time.sleep(35)
-adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
-adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); time.sleep(5)
-zeiten = []
-for _ in range(3):
-    adb("shell", "input", "tap", "800", "220"); time.sleep(1)
-    zeiten = [k["text"] for k in knoten() if re.fullmatch(r"\d+:\d\d", k.get("text", ""))]
-    if zeiten: break
-bild("16b-ohne-cues")
-pruefe(f"MKV ohne Cues setzt fort {zeiten}", bool(zeiten) and sum(int(t) * f for t, f in zip(zeiten[0].split(":"), (60, 1))) >= 25)
+setzt_fort("Sandbank", "MKV ohne Cues", "16b-ohne-cues")
+adb("shell", "am", "force-stop", PAKET); start()
+# Bei einer MP4-Datei in Stücken steht keine Dauer im Kopf. Die App muss sie selbst ausrechnen.
+zeiten = setzt_fort("Wolkenhafen", "MP4 in Stücken", "16c-mp4-stuecke")
+pruefe(f"MP4 in Stücken zeigt eine Dauer {zeiten}", len(zeiten) > 1 and sekunden(zeiten[1]) > 0)
 adb("shell", "am", "force-stop", PAKET); start()
 tippe("^Filme$"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()

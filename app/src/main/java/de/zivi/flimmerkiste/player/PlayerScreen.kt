@@ -315,10 +315,12 @@ private fun StepButton(icon: Int, label: Int, onClick: () -> Unit) {
 private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit) {
     // Während des Ziehens zählt der Finger, nicht die laufende Wiedergabe.
     var dragged by remember { mutableStateOf<Float?>(null) }
-    val duration = session.durationMs.coerceAtLeast(1L)
-    val shown = dragged?.toLong() ?: session.positionMs
+    val duration = session.durationMs
+    // Ohne Dauer lässt sich die Stelle nicht einordnen. Dann steht hier nur die laufende Zeit.
+    val isKnown = duration > 0
+    val shown = dragged?.takeIf { isKnown }?.toLong() ?: session.positionMs
     val label = stringResource(R.string.player_timeline)
-    val time = stringResource(R.string.player_time, formatTime(shown), formatTime(session.durationMs))
+    val time = stringResource(R.string.player_time, formatTime(shown), formatTime(duration))
 
     Row(
         modifier = Modifier
@@ -331,26 +333,27 @@ private fun BoxScope.Timeline(session: PlayerSession, onTouch: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(formatTime(shown), style = MaterialTheme.typography.bodyMedium)
-        Slider(
-            value = shown.coerceIn(0L, duration).toFloat(),
-            onValueChange = {
-                dragged = it
-                onTouch()
-            },
-            modifier = Modifier
-                .weight(1f)
-                .semantics {
-                    contentDescription = label
-                    stateDescription = time
+        if (isKnown) {
+            Slider(
+                value = shown.coerceIn(0L, duration).toFloat(),
+                onValueChange = {
+                    dragged = it
+                    onTouch()
                 },
-            enabled = session.durationMs > 0,
-            valueRange = 0f..duration.toFloat(),
-            onValueChangeFinished = {
-                dragged?.let { session.seekTo(it.toLong()) }
-                dragged = null
-            },
-        )
-        Text(formatTime(session.durationMs), style = MaterialTheme.typography.bodyMedium)
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = time
+                    },
+                valueRange = 0f..duration.toFloat(),
+                onValueChangeFinished = {
+                    dragged?.let { session.seekTo(it.toLong()) }
+                    dragged = null
+                },
+            )
+            Text(formatTime(duration), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 

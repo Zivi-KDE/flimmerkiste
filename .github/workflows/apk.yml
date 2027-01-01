@@ -1,5 +1,7 @@
 name: APK bauen
 
+# Die Signatur-Secrets gibt es nur bei Läufen auf main. Läufe auf anderen Zweigen nehmen den Debug-Schlüssel.
+# Hier weder pull_request noch pull_request_target ergänzen: Fremder Code darf nie neben den Secrets laufen.
 on:
   push:
     branches: [main]
@@ -37,6 +39,7 @@ jobs:
         run: gradle testDebugUnitTest --continue
 
       - name: Signaturschlüssel vorbereiten
+        if: github.ref == 'refs/heads/main'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -54,9 +57,9 @@ jobs:
       - name: APK bauen
         env:
           VERSION_CODE: ${{ github.run_number }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.KEY_PASSWORD || '' }}
         run: gradle assembleRelease
 
       - name: Schlüssel entfernen

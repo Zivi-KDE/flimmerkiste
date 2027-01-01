@@ -2,10 +2,7 @@ package de.zivi.flimmerkiste.player
 
 import android.content.ContentResolver
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import de.zivi.flimmerkiste.data.VideoFile
-import java.nio.ByteBuffer
-import java.nio.channels.FileChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -35,30 +32,9 @@ class SeekIndexCache(private val resolver: ContentResolver) {
         }
     }
 
+    /** Ohne Index spielt die Datei wie bisher. */
     private fun build(uri: Uri, shouldStop: () -> Boolean): SeekIndex? =
-        try {
-            resolver.openFileDescriptor(uri, "r")?.let { descriptor ->
-                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { stream ->
-                    MatroskaIndexer(ChannelSource(stream.channel), shouldStop = shouldStop).build()
-                }
-            }
-        } catch (_: Exception) {
-            // Ohne Index spielt die Datei wie bisher. Fehler beim Öffnen meldet der Player selbst.
-            null
-        }
-
-    private class ChannelSource(private val channel: FileChannel) : ByteSource {
-        override val size: Long = channel.size()
-
-        override fun read(position: Long, count: Int): ByteArray {
-            if (position < 0 || position >= size) return ByteArray(0)
-            val buffer = ByteBuffer.allocate(minOf(count.toLong(), size - position).toInt())
-            while (buffer.hasRemaining()) {
-                if (channel.read(buffer, position + buffer.position()) < 0) break
-            }
-            return if (buffer.hasRemaining()) buffer.array().copyOf(buffer.position()) else buffer.array()
-        }
-    }
+        resolver.readSource(uri) { source -> MatroskaIndexer(source, shouldStop = shouldStop).build() }
 
     private companion object {
         const val MAX_ENTRIES = 50
