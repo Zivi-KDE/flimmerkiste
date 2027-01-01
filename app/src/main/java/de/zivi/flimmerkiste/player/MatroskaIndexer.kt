@@ -8,8 +8,12 @@ interface ByteSource {
     fun read(position: Long, count: Int): ByteArray
 }
 
-/** Sprungstellen einer Datei, nach Zeit und Position aufsteigend. Enthält mindestens einen Eintrag. */
-class SeekIndex(val timesUs: LongArray, val positions: LongArray, val durationUs: Long) {
+/**
+ * Sprungstellen einer Datei, nach Zeit und Position aufsteigend. Enthält mindestens einen Eintrag.
+ *
+ * [durationUs] ist null, wenn sich die Dauer nicht zuverlässig bestimmen ließ.
+ */
+class SeekIndex(val timesUs: LongArray, val positions: LongArray, val durationUs: Long?) {
     val size: Int get() = timesUs.size
 
     /** Letzte Sprungstelle, die nicht hinter [timeUs] liegt. Vor der ersten zählt die erste. */

@@ -157,7 +157,7 @@ class HomeBuilderTest {
             video("Ärger am See (2016).mkv", addedAt = 3),
             video("Winterlicht S01E01.mkv", addedAt = 2),
         ),
-    ).map { TitleView(it, Metadata(tmdbId = 1, genres = listOf("Drama"))) }
+    ).map { TitleView(it, Metadata(tmdbId = 1)) }
 
     @Test
     fun rowsAppearInOrder() {
@@ -165,12 +165,14 @@ class HomeBuilderTest {
         val movies = views.filter { it.kind == TitleKind.MOVIE }.map { it.title.movieFiles.first() }
         val progress = movies.associate { it.progressKey to Progress(60_000, 600_000, updatedAt = 1) }
         val home = HomeBuilder.build(views, progress, day = 0)
-        assertEquals(
-            listOf(RowKind.CONTINUE, RowKind.RECENT, RowKind.SERIES, RowKind.MOVIES, RowKind.GENRE),
-            home.rows.map { it.kind },
-        )
-        assertEquals("Ärger am See", home.rows[1].cards.first().view.name)
-        assertEquals("Drama", home.rows.last().genre)
+        assertEquals(listOf(RowKind.CONTINUE, RowKind.SERIES, RowKind.MOVIES), home.rows.map { it.kind })
+        assertEquals(listOf("Ärger am See", "Talfahrt"), home.rows.last().cards.map { it.view.name })
+    }
+
+    @Test
+    fun newestTitleIsPresentedOnTop() {
+        // Ohne Bilder von TMDB gibt es keine Auswahl, aus der täglich gewechselt wird.
+        assertEquals("Ärger am See", HomeBuilder.build(views, emptyMap(), day = 0).hero?.view?.name)
     }
 
     @Test
@@ -243,6 +245,16 @@ class JsonStoreTest {
             val file = File(folder.root, "neu/daten.json")
             store(file).update { it + ("a" to Progress(positionMs = 5)) }
             assertEquals(mapOf("a" to Progress(positionMs = 5)), store(file).load())
+        }
+    }
+
+    @Test
+    fun metadataOfOlderVersionsStaysReadable() {
+        runBlocking {
+            val file = File(folder.root, "angaben.json")
+            file.writeText("""{"a":{"tmdbId":7,"title":"Talfahrt","genres":["Drama"],"runtimeMinutes":90}}""")
+            val store = JsonStore(file, MapSerializer(String.serializer(), Metadata.serializer()), emptyMap())
+            assertEquals(mapOf("a" to Metadata(tmdbId = 7, title = "Talfahrt", runtimeMinutes = 90)), store.load())
         }
     }
 

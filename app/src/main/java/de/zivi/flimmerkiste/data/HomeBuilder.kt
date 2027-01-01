@@ -8,7 +8,6 @@ data class TitleView(val title: MediaTitle, val metadata: Metadata?) {
     val kind: TitleKind get() = title.kind
     val name: String = metadata?.title?.takeIf { it.isNotBlank() } ?: title.name
     val year: Int? = metadata?.year ?: title.year
-    val genres: List<String> get() = metadata?.genres.orEmpty()
     val posterUrl: String? = TmdbImages.poster(metadata?.posterPath)
     val backdropUrl: String? = TmdbImages.backdrop(metadata?.backdropPath)
     val sortKey: String = TitleKeys.normalize(name)
@@ -28,7 +27,7 @@ object TmdbImages {
     fun still(path: String?): String? = path?.let { "${BASE}w300$it" }
 }
 
-enum class RowKind { CONTINUE, RECENT, SERIES, MOVIES, GENRE }
+enum class RowKind { CONTINUE, SERIES, MOVIES }
 
 data class HomeCard(
     val view: TitleView,
@@ -36,9 +35,7 @@ data class HomeCard(
     val fraction: Float? = null,
 )
 
-data class HomeRow(val kind: RowKind, val genre: String? = null, val cards: List<HomeCard>) {
-    val id: String get() = kind.name + (genre ?: "")
-}
+data class HomeRow(val kind: RowKind, val cards: List<HomeCard>)
 
 /** Das große Bild ganz oben. */
 data class HomeHero(
@@ -54,9 +51,6 @@ data class HomeState(val hero: HomeHero?, val rows: List<HomeRow>)
 /** Stellt die Startseite zusammen. */
 object HomeBuilder {
     private const val ROW_LIMIT = 40
-    private const val RECENT_LIMIT = 20
-    private const val GENRE_LIMIT = 14
-    private const val GENRE_MIN_TITLES = 2
     private const val HERO_POOL = 12
 
     /** @param day sorgt dafür, dass das große Bild täglich wechselt, aber nicht bei jedem Neuzeichnen */
@@ -64,23 +58,12 @@ object HomeBuilder {
         val byDate = views.sortedWith(compareByDescending<TitleView> { it.title.addedAt }.thenBy { it.sortKey })
         val byName = views.sortedBy { it.sortKey }
         val continued = continueCards(views, progress)
-        val rows = buildList {
+        val rows = listOf(
             // Der zuletzt angesehene Titel steht schon groß darüber.
-            add(HomeRow(RowKind.CONTINUE, cards = continued.drop(1)))
-            add(HomeRow(RowKind.RECENT, cards = byDate.take(RECENT_LIMIT).map { HomeCard(it) }))
-            add(HomeRow(RowKind.SERIES, cards = cards(byName) { it.kind == TitleKind.SERIES }))
-            add(HomeRow(RowKind.MOVIES, cards = cards(byName) { it.kind == TitleKind.MOVIE }))
-            byName.flatMap { it.genres.distinct() }
-                .groupingBy { it }
-                .eachCount()
-                .entries
-                .filter { it.value >= GENRE_MIN_TITLES }
-                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                .take(GENRE_LIMIT)
-                .forEach { (genre, _) ->
-                    add(HomeRow(RowKind.GENRE, genre, cards(byName) { genre in it.genres }))
-                }
-        }
+            HomeRow(RowKind.CONTINUE, continued.drop(1)),
+            HomeRow(RowKind.SERIES, cards(byName, TitleKind.SERIES)),
+            HomeRow(RowKind.MOVIES, cards(byName, TitleKind.MOVIE)),
+        )
         val hero = continued.firstOrNull()?.let { resumeHero(it, progress) } ?: dailyHero(byDate, day)
         return HomeState(hero, rows.filter { it.cards.isNotEmpty() })
     }
@@ -90,8 +73,8 @@ object HomeBuilder {
         return HomeHero(card.view, target, progress[target.file.progressKey]?.takeIf { it.isStarted })
     }
 
-    private fun cards(views: List<TitleView>, accept: (TitleView) -> Boolean): List<HomeCard> =
-        views.filter(accept).take(ROW_LIMIT).map { HomeCard(it) }
+    private fun cards(views: List<TitleView>, kind: TitleKind): List<HomeCard> =
+        views.filter { it.kind == kind }.take(ROW_LIMIT).map { HomeCard(it) }
 
     private fun continueCards(views: List<TitleView>, progress: Map<String, Progress>): List<HomeCard> {
         if (progress.isEmpty()) return emptyList()

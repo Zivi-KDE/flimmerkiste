@@ -209,7 +209,7 @@ class PlayerSession(
                 .setLabel(subtitleLabel(prepared.source.language, prepared.source.forced, prepared.source.name))
                 .build()
         }
-        // Nur MKV-Dateien ohne Cues bekommen hier eigene Sprungstellen. Alles andere läuft wie gewohnt.
+        // Nur Dateien ohne brauchbares Verzeichnis bekommen eigene Sprungstellen. Alles andere läuft wie gewohnt.
         val index = container.seekIndexes.get(file)
         val extractors = if (index == null) DefaultExtractorsFactory() else IndexedExtractorsFactory(index)
         val exoPlayer = player ?: return
@@ -367,6 +367,7 @@ class PlayerSession(
         val exoPlayer = player ?: return
         val file = current ?: return
         if (savedPositionMs > 0 && !exoPlayer.isCurrentMediaItemSeekable) showNotice(R.string.player_no_seeking)
+        // Mit eigenen Sprungstellen ist die Dauer meist schon dabei.
         if (playerDuration(exoPlayer) != null) return
         durationJob?.cancel()
         durationJob = scope.launch {

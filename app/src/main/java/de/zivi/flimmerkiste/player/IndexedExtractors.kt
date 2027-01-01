@@ -1,6 +1,7 @@
 package de.zivi.flimmerkiste.player
 
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
@@ -11,10 +12,11 @@ import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 
 /**
- * Liefert die üblichen Extraktoren von Media3. Nur der für MKV und WebM bekommt die Sprungstellen aus [index],
- * falls er selbst keine findet.
+ * Liefert die üblichen Extraktoren von Media3. Die für MKV, WebM und MP4 in Stücken bekommen die Sprungstellen
+ * aus [index].
  */
 class IndexedExtractorsFactory(private val index: SeekIndex) : ExtractorsFactory {
     // Mit eigenem Index gibt es keine brauchbaren Cues. Ein Verweis ins Leere soll nicht stören.
@@ -29,19 +31,38 @@ class IndexedExtractorsFactory(private val index: SeekIndex) : ExtractorsFactory
     private fun wrap(originals: Array<out Extractor>): Array<Extractor> =
         Array(originals.size) { position ->
             val original = originals[position]
-            if (original.getUnderlyingImplementation() is MatroskaExtractor) {
-                IndexedExtractor(original, index)
-            } else {
-                original
+            when (original.getUnderlyingImplementation()) {
+                is MatroskaExtractor -> IndexedExtractor(original, ::matroskaSeekMap)
+                // Die Tabelle vor einem Stück kennt nur dieses Stück. Sie ist springbar, aber viel zu kurz.
+                // Deshalb zählt hier keine der gemeldeten Angaben, auch keine spätere.
+                is FragmentedMp4Extractor -> IndexedExtractor(original) { mp4SeekMap }
+                else -> original
             }
         }
+
+    private val mp4SeekMap = IndexedSeekMap(index, index.durationUs ?: C.TIME_UNSET)
+
+    /** Ersetzt nur eine nicht springbare SeekMap. */
+    private fun matroskaSeekMap(original: SeekMap): SeekMap {
+        if (original.isSeekable()) return original
+        // Fehlt die Dauer in der Datei, ist die Angabe negativ oder 0. Dann zählt die geschätzte.
+        val stated = original.getDurationUs()
+        val isUsable = stated >= index.timesUs.last() && stated > 0
+        return IndexedSeekMap(index, if (isUsable) stated else index.durationUs ?: C.TIME_UNSET)
+    }
 }
 
-/** Reicht alles an [original] weiter und tauscht nur eine nicht springbare SeekMap aus. */
-private class IndexedExtractor(private val original: Extractor, private val index: SeekIndex) : Extractor {
+/**
+ * Reicht alles an [original] weiter und tauscht nur die gemeldeten SeekMaps aus. Will der Extraktor beim Lesen
+ * selbst an eine andere Stelle, geht auch das unverändert durch.
+ */
+private class IndexedExtractor(
+    private val original: Extractor,
+    private val replace: (SeekMap) -> SeekMap,
+) : Extractor {
     override fun sniff(input: ExtractorInput): Boolean = original.sniff(input)
 
-    override fun init(output: ExtractorOutput) = original.init(IndexedOutput(output, index))
+    override fun init(output: ExtractorOutput) = original.init(IndexedOutput(output, replace))
 
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int = original.read(input, seekPosition)
 
@@ -52,21 +73,18 @@ private class IndexedExtractor(private val original: Extractor, private val inde
     override fun getUnderlyingImplementation(): Extractor = original.getUnderlyingImplementation()
 }
 
-private class IndexedOutput(private val output: ExtractorOutput, private val index: SeekIndex) : ExtractorOutput {
+private class IndexedOutput(
+    private val output: ExtractorOutput,
+    private val replace: (SeekMap) -> SeekMap,
+) : ExtractorOutput {
     override fun track(id: Int, type: Int): TrackOutput = output.track(id, type)
 
     override fun endTracks() = output.endTracks()
 
-    override fun seekMap(seekMap: SeekMap) {
-        output.seekMap(if (seekMap.isSeekable()) seekMap else IndexedSeekMap(index, seekMap.getDurationUs()))
-    }
+    override fun seekMap(seekMap: SeekMap) = output.seekMap(replace(seekMap))
 }
 
-private class IndexedSeekMap(private val index: SeekIndex, statedDurationUs: Long) : SeekMap {
-    // Fehlt die Dauer in der Datei, ist die Angabe negativ oder 0. Dann zählt die geschätzte.
-    private val duration =
-        if (statedDurationUs >= index.timesUs.last() && statedDurationUs > 0) statedDurationUs else index.durationUs
-
+private class IndexedSeekMap(private val index: SeekIndex, private val duration: Long) : SeekMap {
     override fun isSeekable(): Boolean = true
 
     override fun getDurationUs(): Long = duration

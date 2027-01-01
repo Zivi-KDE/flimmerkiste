@@ -209,7 +209,7 @@ private fun Actions(
     val facts = listOfNotNull(
         view.year?.toString(),
         view.metadata?.runtimeMinutes?.let { formatRuntime(resources, it) },
-    ) + view.genres
+    )
 
     Column(
         modifier = Modifier.padding(horizontal = screenPadding(), vertical = 8.dp),

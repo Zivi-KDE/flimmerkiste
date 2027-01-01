@@ -14,6 +14,18 @@ ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=120" -f lavfi -
 # Eine MP4-Datei in Stücken. Im Kopf steht dann keine Dauer.
 ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=120" -f lavfi -i "sine=f=330:d=120" -c:v libx264 -profile:v main -pix_fmt yuv420p \
   -g 24 -preset ultrafast -c:a aac -movflags +frag_keyframe+empty_moov+default_base_moof "$F/Der Wolkenhafen (2017).mp4"
+# Drei weitere Bauarten in Stücken aus derselben Vorlage, je fünf Minuten lang. Media3 kann darin nicht richtig springen.
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+v "$T/vorlage.mp4" 300
+STUECKE="+frag_keyframe+empty_moov+default_base_moof"
+# Ganz ohne Tabelle
+ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -movflags "$STUECKE+skip_trailer" "$F/Die Glasbucht (2015).mp4"
+# Eine kleine Tabelle vor jedem Stück
+ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -movflags "$STUECKE+dash" "$F/Der Kupferwald (2016).mp4"
+# Zusammengehängte HLS-Stücke
+ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 \
+  -hls_fmp4_init_filename init.mp4 -hls_segment_filename "$T/teil%03d.m4s" "$T/liste.m3u8"
+cat "$T/init.mp4" "$T"/teil*.m4s > "$F/Das Steinmeer (2013).mp4"
 v "$S/Staffel 1/Hafenlichter.S01E01.Ankunft.mkv" 25
 v "$S/Staffel 1/Hafenlichter.S01E02.mkv" 25
 v "$S/Staffel 2/Hafenlichter.S02E01.mkv" 25

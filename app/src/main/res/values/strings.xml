@@ -24,7 +24,6 @@
 
     <!-- Startseite und Listen -->
     <string name="row_continue">Weiterschauen</string>
-    <string name="row_recent">Zuletzt hinzugefügt</string>
     <string name="row_series">Serien</string>
     <string name="row_movies">Filme</string>
     <string name="play">Abspielen</string>
