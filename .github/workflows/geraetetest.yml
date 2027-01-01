@@ -1,6 +1,8 @@
 name: Gerätetest
 
 on:
+  push:
+    branches: ["claude/**"]
   workflow_dispatch:
 
 permissions:
