@@ -38,6 +38,8 @@ class FolderScanner(private val resolver: ContentResolver) {
         val mimeType: String,
         val size: Long,
         val modified: Long,
+        /** Nachweislich leer. Manche Anbieter nennen gar keine Größe, das zählt nicht. */
+        val isEmpty: Boolean,
     )
 
     /** Name des ausgewählten Ordners oder null, wenn er nicht erreichbar ist. */
@@ -87,7 +89,9 @@ class FolderScanner(private val resolver: ContentResolver) {
     }
 
     private fun videosIn(tree: Uri, folder: Folder, children: List<Child>): List<FoundFile> {
-        val videos = children.filter(::isVideo)
+        val names = children.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
+        // Leere Dateien und solche mit vorläufigem Namen werden gerade erst geladen.
+        val videos = children.filter { isVideo(it) && !it.isEmpty && !CopyCheck.hasPartialName(it.name, names) }
         if (videos.isEmpty()) return emptyList()
         val subtitles = children.filter { it.mimeType != Document.MIME_TYPE_DIR && extension(it.name) == "srt" }
         val assigned = SubtitleMatcher.assign(videos.map { it.name }, subtitles.map { it.name })
@@ -134,6 +138,7 @@ class FolderScanner(private val resolver: ContentResolver) {
                         mimeType = cursor.getString(2).orEmpty(),
                         size = if (cursor.isNull(3)) 0 else cursor.getLong(3),
                         modified = if (cursor.isNull(4)) 0 else cursor.getLong(4),
+                        isEmpty = !cursor.isNull(3) && cursor.getLong(3) == 0L,
                     )
                 }
                 result

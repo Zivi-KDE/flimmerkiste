@@ -22,9 +22,14 @@ etwa 10 bis 15 Minuten und benutzt selbst erzeugte Testvideos.
 | `parse/` | Erkennt Titel, Jahr, Staffel und Folge aus Namen. Reines Kotlin |
 | `data/JsonStore.kt` | Atomar geschriebene JSON-Datei mit Schutz vor gleichzeitigem Schreiben |
 | `data/FolderScanner.kt`, `LibraryRepository.kt` | Ordner über `DocumentsContract` einlesen und abgleichen |
+| `data/CopyCheck.kt` | Erkennt Dateien, die noch kopiert werden. Reines Kotlin |
 | `data/CatalogBuilder.kt`, `WatchLogic.kt`, `HomeBuilder.kt` | Gruppieren, Weiterschauen, Startseite, Suche. Reines Kotlin |
 | `data/TmdbClient.kt`, `MatchPicker.kt`, `MetadataRepository.kt` | Angaben und Bilder von TMDB |
+| `data/FetchRules.kt` | Wann bei TMDB nachgeladen wird. Reines Kotlin |
+| `data/FrameStore.kt` | Standbilder und Dauer aus der Videodatei über `MediaMetadataRetriever` |
 | `player/` | `PlayerSession` steuert den ExoPlayer, `PlayerScreen` zeigt die Bedienung |
+| `player/MatroskaIndexer.kt` | Sprungstellen für MKV ohne Cues. Reines Kotlin |
+| `player/IndexedExtractors.kt`, `SeekIndexCache.kt` | Reichen diese Sprungstellen an Media3 weiter |
 | `ui/` | Bildschirme in Compose. `Navigation.kt` hält einen einfachen Stapel von Routen |
 
 Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateFlow` im Container, dann Compose.
@@ -40,4 +45,8 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
 - Eigene Gestaltung mit Bernstein auf fast schwarzem Grund. Nichts von bestehenden Streaming-Diensten übernehmen.
 - Wer Regeln im `FilenameParser` ändert, erhöht dort `VERSION` und ergänzt Tests. In Tests nur erfundene oder allgemeine Titel.
 - Der Fortschritt hängt an Dateiname und Größe (`VideoFile.progressKey`) und wird beim Verschwinden einer Datei nicht gelöscht.
+- Lässt sich eine Datei nicht springen, darf eine frühere Stelle den gespeicherten Stand nicht ersetzen
+  (`WatchLogic.keepsSavedPosition`).
+- Wer die Suche bei TMDB verbessert, erhöht `FetchRules.SEARCH_VERSION`. Dann werden erfolglose Suchen sofort wiederholt.
+- Die App lädt keine Videos aus dem Internet und bindet keine Webseiten an.
 - `removeLast()`, `removeFirst()` und `reversed()` auf veränderbaren Listen meiden. Sie stürzen auf älteren Android-Versionen ab.

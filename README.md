@@ -55,14 +55,19 @@ workflow**, dauert etwa 10 bis 15 Minuten und benutzt selbst erzeugte Testvideos
 ## Einrichten
 
 1. Beim ersten Start die Ordner mit deinen Videos auswählen. Die App sieht nur diese Ordner.
-2. Kurz warten, bis alles eingelesen ist. Später prüft die App beim Öffnen von selbst auf neue und gelöschte Dateien.
+2. Kurz warten, bis alles eingelesen ist. Später prüft die App beim Öffnen und bei jeder Rückkehr von selbst auf neue, umbenannte
+   und gelöschte Dateien, höchstens einmal pro Minute. Auf Start, Filme und Serien hilft auch Ziehen nach unten.
+
+Dateien, die gerade noch kopiert oder geladen werden, erscheinen erst, wenn sie fertig sind. Das kann nach dem Kopieren etwa eine
+halbe Minute dauern.
 
 Android erlaubt bei der Auswahl weder das oberste Verzeichnis des Speichers noch den Ordner „Download“. Lege deine Videos deshalb
 in eigene Ordner wie `Filme` und `Serien`.
 
 ## TMDB-Schlüssel
 
-Titelbilder und Beschreibungen kommen von TMDB. Ohne Schlüssel funktioniert die App auch, dann mit farbigen Kacheln.
+Titelbilder und Beschreibungen kommen von TMDB. Ohne Schlüssel funktioniert die App auch, dann mit Standbildern aus den Videos und
+farbigen Kacheln.
 
 1. Auf [themoviedb.org](https://www.themoviedb.org) ein kostenloses Konto anlegen.
 2. Im Profil **Einstellungen → API** öffnen und einen Schlüssel für private Nutzung beantragen.
@@ -95,7 +100,8 @@ Serien/
 - Filme am besten mit Jahr in Klammern. Das Jahr hilft bei gleichen Titeln.
 - Folgen erkennt die App als `S01E02`, `s1e2`, `1x02`, `Staffel 1 Folge 2` oder als `02 - Titel` in einem Ordner `Staffel 1`.
 - Untertitel als `.srt` neben das Video legen, mit demselben Namen am Anfang. Kürzel wie `.de` oder `.en` zeigen die Sprache.
-- Zusätze wie `1080p`, `German` oder `x265` stören nicht.
+- Zusätze wie `1080p`, `German` oder `x265` stören nicht, ebenso ` (1)`, ` - Kopie` und angehängter Werbetext.
+- Namen wie `Der-letzte-Leuchtturm-2014.mkv` versteht die App auch.
 - Unterstützte Endungen: mkv, mp4, m4v, avi, webm, mov, ts.
 
 Stimmt ein Titelbild nicht, hilft auf der Detailseite **Falscher Treffer?**.
@@ -104,3 +110,7 @@ Stimmt ein Titelbild nicht, hilft auf der Detailseite **Falscher Treffer?**.
 
 Die App nutzt die Decoder deines Handys. Fehlt dort ein Format, etwa DTS beim Ton, erscheint eine Meldung mit dem Namen des
 Formats. Eine Fassung mit H.264 und AAC läuft fast überall.
+
+Manche MKV-Dateien enthalten kein Verzeichnis zum Springen. Die App baut es dann vor dem ersten Abspielen selbst, das kann ein paar
+Sekunden dauern. Erscheint „Diese Datei lässt kein Springen zu“, beginnt die Datei von vorn. Dein alter Stand bleibt gespeichert,
+bis du weiter geschaut hast.

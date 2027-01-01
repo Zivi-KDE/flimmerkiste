@@ -87,7 +87,7 @@ time.sleep(14); adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
 if finde("Von vorn") is None and finde("Weiterschauen") is None: adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 pruefe("Detailseite kennt den Fortschritt", warte("Weiterschauen|Von vorn", 8)); bild("12-fortschritt")
 adb("shell", "am", "force-stop", PAKET); start()
-pruefe("Weiterschauen übersteht Neustart", warte("Nebelturm weiterschauen", 15)); bild("13-neustart")
+pruefe("Weiterschauen übersteht Neustart", warte("^Fortfahren$", 15) and bool(finde("Nebelturm"))); bild("13-neustart")
 tippe("^Serien$"); tippe("Hafenlichter"); tippe("^Abspielen$|Abspielen")
 time.sleep(18); ok = False
 for _ in range(20):
@@ -97,7 +97,19 @@ for _ in range(20):
 pruefe("Nächste Folge wird angeboten", ok)
 time.sleep(14); bild("15-folge2"); pruefe("Nächste Folge spielt", laeuft())
 adb("shell", "am", "force-stop", PAKET); start()
-pruefe("Serie steht bei Weiterschauen", warte("Hafenlichter weiterschauen", 15)); bild("16-start2")
+pruefe("Serie steht bei Weiterschauen", warte("^(Fortfahren|Nächste Folge): S", 15) and bool(finde("Hafenlichter"))); bild("16-start2")
+# Eine als Stream geschriebene MKV-Datei ohne Cues muss trotzdem an der alten Stelle weitergehen.
+tippe("^Filme$"); tippe("Sandbank"); tippe("^Abspielen$"); time.sleep(35)
+adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); time.sleep(5)
+zeiten = []
+for _ in range(3):
+    adb("shell", "input", "tap", "800", "220"); time.sleep(1)
+    zeiten = [k["text"] for k in knoten() if re.fullmatch(r"\d+:\d\d", k.get("text", ""))]
+    if zeiten: break
+bild("16b-ohne-cues")
+pruefe(f"MKV ohne Cues setzt fort {zeiten}", bool(zeiten) and sum(int(t) * f for t, f in zip(zeiten[0].split(":"), (60, 1))) >= 25)
+adb("shell", "am", "force-stop", PAKET); start()
 tippe("^Filme$"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()
 tippe("^Suche$"); tippe("Titel suchen", 6, False); adb("shell", "input", "text", "mond"); time.sleep(2)

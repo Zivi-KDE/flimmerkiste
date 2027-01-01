@@ -5,6 +5,7 @@ import de.zivi.flimmerkiste.parse.FilenameParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +44,16 @@ class LibraryRepository(
 
     private val scanMutex = Mutex()
     private var scanJob: Job? = null
+    private var followUpJob: Job? = null
     private var lastScanAt = 0L
+
+    /** Dateien, die gerade noch kopiert werden. Geändert wird nur, während [scanMutex] gehalten wird. */
+    @Volatile
+    private var pendingFiles: Map<String, CopyCheck.Pending> = emptyMap()
+
+    /** Nur solange die App zu sehen ist, wird auf wachsende Dateien gewartet. */
+    @Volatile
+    private var isForeground = false
 
     suspend fun load() {
         store.load()
@@ -51,23 +61,54 @@ class LibraryRepository(
 
     /** Startet das Einlesen neu. Ein laufendes Einlesen wird abgebrochen. */
     @Synchronized
-    fun rescan() {
+    fun rescan(): Job {
         scanJob?.cancel()
+        followUpJob?.cancel()
         lastScanAt = System.currentTimeMillis()
-        scanJob = scope.launch {
-            scanMutex.withLock {
+        val job = scope.launch {
+            val isComplete = scanMutex.withLock {
                 mutableScan.value = ScanStatus(running = true)
                 try {
                     scanAll()
                 } finally {
                     mutableScan.value = ScanStatus()
                 }
+                pendingFiles.isEmpty()
             }
+            if (!isComplete) scheduleFollowUp()
+        }
+        scanJob = job
+        return job
+    }
+
+    /** Liest neu ein, wenn das letzte Mal länger als eine Minute her ist und gerade nichts läuft. */
+    @Synchronized
+    fun onForeground() {
+        isForeground = true
+        when {
+            scanJob?.isActive == true -> Unit
+            System.currentTimeMillis() - lastScanAt > STALE_MS -> rescan()
+            pendingFiles.isNotEmpty() -> scheduleFollowUp()
         }
     }
 
-    fun rescanIfStale() {
-        if (System.currentTimeMillis() - lastScanAt > STALE_MS) rescan()
+    fun onBackground() {
+        isForeground = false
+    }
+
+    /** Sieht bald wieder nach, damit fertig kopierte Dateien von selbst erscheinen. */
+    @Synchronized
+    private fun scheduleFollowUp() {
+        followUpJob?.cancel()
+        followUpJob = scope.launch {
+            delay(FOLLOW_UP_MS)
+            if (isForeground) startFollowUp()
+        }
+    }
+
+    @Synchronized
+    private fun startFollowUp() {
+        if (scanJob?.isActive != true) rescan()
     }
 
     private suspend fun scanAll() {
@@ -78,6 +119,7 @@ class LibraryRepository(
         val kept = ArrayList<VideoFile>()
         val unavailable = LinkedHashSet<String>()
         val now = System.currentTimeMillis()
+        val pending = HashMap<String, CopyCheck.Pending>()
 
         for (folder in folders) {
             val before = files.size
@@ -91,7 +133,18 @@ class LibraryRepository(
             }
             val isFirstScan = folder.uri !in old.scannedTrees
             for (found in result.files) {
-                if (found.id in files) continue
+                if (found.id in files || found.id in pending) continue
+                val unfinished = CopyCheck.check(
+                    size = found.size,
+                    modified = found.modified,
+                    knownSize = oldById[found.id]?.size,
+                    pending = pendingFiles[found.id],
+                    now = System.currentTimeMillis(),
+                )
+                if (unfinished != null) {
+                    pending[found.id] = unfinished
+                    continue
+                }
                 files[found.id] = toVideoFile(found, folder, oldById[found.id], old.parserVersion, isFirstScan, now)
             }
             kept += old.files.filter { file ->
@@ -100,6 +153,7 @@ class LibraryRepository(
         }
         // Dateien aus gerade nicht lesbaren Ordnern bleiben gemerkt, sofern sie nicht anderswo gefunden wurden.
         for (file in kept) files.putIfAbsent(file.id, file)
+        pendingFiles = pending
 
         store.update { current ->
             Library(
@@ -142,6 +196,7 @@ class LibraryRepository(
     }
 
     private companion object {
-        const val STALE_MS = 10 * 60 * 1000L
+        const val STALE_MS = 60_000L
+        const val FOLLOW_UP_MS = 20_000L
     }
 }

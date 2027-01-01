@@ -25,4 +25,9 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         container.onForeground()
     }
+
+    override fun onStop() {
+        container.onBackground()
+        super.onStop()
+    }
 }

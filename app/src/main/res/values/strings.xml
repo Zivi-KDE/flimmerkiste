@@ -53,8 +53,9 @@
 
     <!-- Detailseite -->
     <string name="play_episode">%1$s abspielen</string>
-    <string name="resume">Weiterschauen</string>
-    <string name="resume_episode">Weiter mit %1$s</string>
+    <string name="resume">Fortfahren</string>
+    <string name="resume_episode">Fortfahren: %1$s</string>
+    <string name="next_episode">Nächste Folge: %1$s</string>
     <string name="from_start">Von vorn</string>
     <string name="mark_watched">Als gesehen markieren</string>
     <string name="mark_unwatched">Als ungesehen markieren</string>
@@ -124,6 +125,7 @@
         <item quantity="other">Nächste Folge in %1$d Sekunden</item>
     </plurals>
     <string name="player_next_now">Jetzt abspielen</string>
+    <string name="player_no_seeking">Diese Datei lässt kein Springen zu.</string>
     <string name="tracks_audio">Tonspur</string>
     <string name="tracks_text">Untertitel</string>
     <string name="tracks_off">Aus</string>

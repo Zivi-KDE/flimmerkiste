@@ -100,6 +100,8 @@ data class Metadata(
     /** Von Hand gewählt. Wird nicht automatisch ersetzt. */
     val manual: Boolean = false,
     val fetchedAt: Long = 0,
+    /** Stand der Suchregeln bei einer erfolglosen Suche, siehe [FetchRules.SEARCH_VERSION]. */
+    val searchVersion: Int = 0,
 )
 
 enum class TitleKind { MOVIE, SERIES }

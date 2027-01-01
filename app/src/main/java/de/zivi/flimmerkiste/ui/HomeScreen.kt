@@ -1,12 +1,17 @@
 package de.zivi.flimmerkiste.ui
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,9 +54,10 @@ import androidx.compose.ui.unit.dp
 import de.zivi.flimmerkiste.AppContainer
 import de.zivi.flimmerkiste.R
 import de.zivi.flimmerkiste.data.HomeCard
+import de.zivi.flimmerkiste.data.HomeHero
 import de.zivi.flimmerkiste.data.HomeRow
+import de.zivi.flimmerkiste.data.HomeState
 import de.zivi.flimmerkiste.data.RowKind
-import de.zivi.flimmerkiste.data.TitleView
 import de.zivi.flimmerkiste.data.TmdbImages
 import de.zivi.flimmerkiste.data.WatchLogic
 
@@ -73,32 +79,50 @@ fun HomeScreen(
                 stringResource(R.string.scanning) + "\n" +
                     pluralStringResource(R.plurals.scan_found, scan.found, scan.found),
             )
-            state.rows.isEmpty() -> CenterMessage(
-                title = stringResource(R.string.empty_title),
-                text = stringResource(R.string.empty_text),
-            ) {
-                Button(onClick = openSettings) { Text(stringResource(R.string.empty_open_settings)) }
-            }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                val hero = state.hero
-                if (hero != null) {
-                    item(key = "hero", contentType = "hero") {
-                        Hero(
-                            view = hero,
-                            onPlay = {
-                                val progress = container.progress.entries.value.orEmpty()
-                                WatchLogic.playTarget(hero.title, progress)?.let { play(hero.id, it.file.id, false) }
-                            },
-                            onInfo = { openTitle(hero.id) },
-                        )
-                    }
-                }
-                items(state.rows, key = { it.id }, contentType = { it.kind == RowKind.CONTINUE }) { row ->
-                    TitleRow(row, openTitle, play)
+            else -> RefreshBox(container) { HomeContent(container, state, openTitle, openSettings, play) }
+        }
+        TopBar(openSettings)
+    }
+}
+
+@Composable
+private fun HomeContent(
+    container: AppContainer,
+    state: HomeState,
+    openTitle: (String) -> Unit,
+    openSettings: () -> Unit,
+    play: (titleId: String, fileId: String, startOver: Boolean) -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (state.rows.isEmpty()) {
+            item(key = "leer", contentType = "leer") {
+                CenterMessage(
+                    title = stringResource(R.string.empty_title),
+                    text = stringResource(R.string.empty_text),
+                    modifier = Modifier.fillParentMaxSize(),
+                ) {
+                    Button(onClick = openSettings) { Text(stringResource(R.string.empty_open_settings)) }
                 }
             }
         }
-        TopBar(openSettings)
+        val hero = state.hero
+        if (hero != null) {
+            item(key = "hero", contentType = "hero") {
+                Hero(
+                    hero = hero,
+                    onPlay = { shown ->
+                        // Beim Weiterschauen startet genau die angezeigte Folge.
+                        val target = shown.target
+                            ?: WatchLogic.playTarget(shown.view.title, container.progress.entries.value.orEmpty())
+                        if (target != null) play(shown.view.id, target.file.id, false)
+                    },
+                    onInfo = { shown -> openTitle(shown.view.id) },
+                )
+            }
+        }
+        items(state.rows, key = { it.id }, contentType = { it.kind == RowKind.CONTINUE }) { row ->
+            TitleRow(row, openTitle, play)
+        }
     }
 }
 
@@ -124,17 +148,27 @@ private fun TopBar(openSettings: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hero(view: TitleView, onPlay: () -> Unit, onInfo: () -> Unit) {
+private fun Hero(hero: HomeHero, onPlay: (HomeHero) -> Unit, onInfo: (HomeHero) -> Unit) {
     val heroHeight = (LocalConfiguration.current.screenHeightDp * 0.64f).coerceIn(300f, 640f).dp
     val background = MaterialTheme.colorScheme.background
-    Crossfade(targetState = view, animationSpec = tween(500), label = "Titelbild") { shown ->
+    AnimatedContent(
+        targetState = hero,
+        transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
+        label = "Titelbild",
+        // Nur ein anderer Titel blendet über. Ein neuer Fortschritt erscheint sofort.
+        contentKey = { it.view.id },
+    ) { current ->
+        val shown = current.view
+        val target = current.target
         Box(Modifier.fillMaxWidth().height(heroHeight)) {
             Artwork(
                 name = shown.name,
                 imageUrl = shown.backdropUrl ?: shown.posterUrl,
                 modifier = Modifier.fillMaxSize(),
                 showName = false,
+                frameOf = target?.file ?: shown.title.files.firstOrNull(),
             )
             Box(
                 Modifier
@@ -153,6 +187,13 @@ private fun Hero(view: TitleView, onPlay: () -> Unit, onInfo: () -> Unit) {
                     .padding(horizontal = screenPadding(), vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (target != null) {
+                    Text(
+                        text = stringResource(R.string.row_continue),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
                 Text(
                     text = shown.name,
                     style = MaterialTheme.typography.displaySmall,
@@ -164,18 +205,35 @@ private fun Hero(view: TitleView, onPlay: () -> Unit, onInfo: () -> Unit) {
                 if (facts.isNotEmpty()) {
                     Text(facts.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = onPlay) {
+                // Auf schmalen Handys rutscht der zweite Knopf in die nächste Zeile.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = { onPlay(current) }) {
                         Icon(painterResource(R.drawable.ic_play), contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.play))
+                        Text(
+                            if (target == null) {
+                                stringResource(R.string.play)
+                            } else {
+                                resumeLabel(target, isStarted = current.progress != null)
+                            },
+                        )
                     }
-                    FilledTonalButton(onClick = onInfo) {
+                    FilledTonalButton(onClick = { onInfo(current) }) {
                         Icon(painterResource(R.drawable.ic_info), contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.more_info))
                     }
                 }
+                val episodeTitle = target?.episode?.let { shown.episodeInfo(it)?.title ?: it.title }
+                if (episodeTitle != null) {
+                    Text(
+                        text = episodeTitle,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                current.progress?.let { ResumeProgress(it) }
             }
         }
     }
@@ -214,7 +272,9 @@ private fun ContinueCard(card: HomeCard, openTitle: (String) -> Unit, play: (Str
     val view = card.view
     val episode = target.episode
     val code = episode?.let { episodeCode(resources, it) }
-    val image = episode?.let { TmdbImages.still(view.episodeInfo(it)?.stillPath) } ?: view.backdropUrl ?: view.posterUrl
+    val titleImage = view.backdropUrl ?: view.posterUrl
+    // Eine Folge ohne eigenes Bild bekommt ein Standbild, nicht das Bild der Serie.
+    val image = if (episode == null) titleImage else TmdbImages.still(view.episodeInfo(episode)?.stillPath)
     val description = if (code == null) {
         stringResource(R.string.continue_card, view.name)
     } else {
@@ -229,7 +289,13 @@ private fun ContinueCard(card: HomeCard, openTitle: (String) -> Unit, play: (Str
                 .clip(CardShape)
                 .clickable { play(view.id, target.file.id, false) },
         ) {
-            Artwork(view.name, image, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            Artwork(
+                name = view.name,
+                imageUrl = image,
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                frameOf = target.file,
+                fallbackUrl = titleImage,
+            )
             Icon(
                 painterResource(R.drawable.ic_play),
                 contentDescription = null,

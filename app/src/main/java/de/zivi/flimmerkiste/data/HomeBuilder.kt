@@ -40,7 +40,16 @@ data class HomeRow(val kind: RowKind, val genre: String? = null, val cards: List
     val id: String get() = kind.name + (genre ?: "")
 }
 
-data class HomeState(val hero: TitleView?, val rows: List<HomeRow>)
+/** Das große Bild ganz oben. */
+data class HomeHero(
+    val view: TitleView,
+    /** Womit es weitergeht. null, wenn es nichts zum Weiterschauen gibt und nur ein Titel vorgestellt wird. */
+    val target: WatchLogic.Target? = null,
+    /** Stand von [target], null wenn die Datei noch nicht begonnen ist. */
+    val progress: Progress? = null,
+)
+
+data class HomeState(val hero: HomeHero?, val rows: List<HomeRow>)
 
 /** Stellt die Startseite zusammen. */
 object HomeBuilder {
@@ -54,8 +63,10 @@ object HomeBuilder {
     fun build(views: List<TitleView>, progress: Map<String, Progress>, day: Long): HomeState {
         val byDate = views.sortedWith(compareByDescending<TitleView> { it.title.addedAt }.thenBy { it.sortKey })
         val byName = views.sortedBy { it.sortKey }
+        val continued = continueCards(views, progress)
         val rows = buildList {
-            add(HomeRow(RowKind.CONTINUE, cards = continueCards(views, progress)))
+            // Der zuletzt angesehene Titel steht schon groß darüber.
+            add(HomeRow(RowKind.CONTINUE, cards = continued.drop(1)))
             add(HomeRow(RowKind.RECENT, cards = byDate.take(RECENT_LIMIT).map { HomeCard(it) }))
             add(HomeRow(RowKind.SERIES, cards = cards(byName) { it.kind == TitleKind.SERIES }))
             add(HomeRow(RowKind.MOVIES, cards = cards(byName) { it.kind == TitleKind.MOVIE }))
@@ -70,7 +81,13 @@ object HomeBuilder {
                     add(HomeRow(RowKind.GENRE, genre, cards(byName) { genre in it.genres }))
                 }
         }
-        return HomeState(hero(byDate, day), rows.filter { it.cards.isNotEmpty() })
+        val hero = continued.firstOrNull()?.let { resumeHero(it, progress) } ?: dailyHero(byDate, day)
+        return HomeState(hero, rows.filter { it.cards.isNotEmpty() })
+    }
+
+    private fun resumeHero(card: HomeCard, progress: Map<String, Progress>): HomeHero? {
+        val target = card.target ?: return null
+        return HomeHero(card.view, target, progress[target.file.progressKey]?.takeIf { it.isStarted })
     }
 
     private fun cards(views: List<TitleView>, accept: (TitleView) -> Boolean): List<HomeCard> =
@@ -88,10 +105,10 @@ object HomeBuilder {
             }
     }
 
-    private fun hero(byDate: List<TitleView>, day: Long): TitleView? {
+    private fun dailyHero(byDate: List<TitleView>, day: Long): HomeHero? {
         val pool = byDate.filter { it.backdropUrl != null }.take(HERO_POOL).ifEmpty { byDate.take(1) }
         if (pool.isEmpty()) return null
-        return pool[Math.floorMod(day, pool.size.toLong()).toInt()]
+        return HomeHero(pool[Math.floorMod(day, pool.size.toLong()).toInt()])
     }
 }
 

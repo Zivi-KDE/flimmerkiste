@@ -18,6 +18,15 @@ object WatchLogic {
         else -> Progress(positionMs, durationMs, watched = old?.watched ?: false, updatedAt = at)
     }
 
+    /**
+     * Ob der gespeicherte Stand stehen bleiben muss. Lässt sich eine Datei nicht springen, beginnt sie von
+     * vorn. Erst wer über die alte Stelle hinaus geschaut hat, bekommt einen neuen Stand.
+     *
+     * @param savedMs Stand beim Öffnen, 0 wenn es keinen gab oder "Von vorn" gewählt wurde
+     */
+    fun keepsSavedPosition(canSeek: Boolean, savedMs: Long, positionMs: Long): Boolean =
+        !canSeek && positionMs < savedMs
+
     /** Die folgende Folge, auch über Staffelgrenzen. Extras und normale Staffeln bleiben getrennt. */
     fun nextEpisode(title: MediaTitle, file: VideoFile): Episode? = following(title, file).firstOrNull()
 

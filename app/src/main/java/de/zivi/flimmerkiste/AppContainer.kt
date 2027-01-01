@@ -8,6 +8,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.size.Size
 import de.zivi.flimmerkiste.data.FolderScanner
+import de.zivi.flimmerkiste.data.FrameStore
 import de.zivi.flimmerkiste.data.HomeBuilder
 import de.zivi.flimmerkiste.data.HomeState
 import de.zivi.flimmerkiste.data.JsonStore
@@ -15,6 +16,7 @@ import de.zivi.flimmerkiste.data.Library
 import de.zivi.flimmerkiste.data.LibraryRepository
 import de.zivi.flimmerkiste.data.Metadata
 import de.zivi.flimmerkiste.data.MetadataRepository
+import de.zivi.flimmerkiste.data.MetadataStatus
 import de.zivi.flimmerkiste.data.Progress
 import de.zivi.flimmerkiste.data.ProgressRepository
 import de.zivi.flimmerkiste.data.Settings
@@ -22,6 +24,7 @@ import de.zivi.flimmerkiste.data.SourceFolder
 import de.zivi.flimmerkiste.data.TitleView
 import de.zivi.flimmerkiste.data.TmdbClient
 import de.zivi.flimmerkiste.parse.FilenameParser
+import de.zivi.flimmerkiste.player.SeekIndexCache
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +74,12 @@ class AppContainer(private val context: Context) {
 
     private val scanner = FolderScanner(context.contentResolver)
 
+    /** Standbilder aus den Videos selbst, wenn es bei TMDB keines gibt. */
+    val frames = FrameStore(context)
+
+    /** Sprungstellen für MKV-Dateien, die selbst keine enthalten. */
+    val seekIndexes = SeekIndexCache(context.contentResolver)
+
     val library = LibraryRepository(
         store = JsonStore(File(directory, "bibliothek.json"), Library.serializer(), Library()),
         settings = settingsStore,
@@ -110,7 +119,13 @@ class AppContainer(private val context: Context) {
     }
 
     fun onForeground() {
-        library.rescanIfStale()
+        library.onForeground()
+        // War TMDB beim letzten Mal nicht erreichbar, klappt es jetzt vielleicht.
+        if (metadata.status.value is MetadataStatus.Failed) metadataTrigger.value += 1
+    }
+
+    fun onBackground() {
+        library.onBackground()
     }
 
     /** Merkt sich einen Ordner dauerhaft. Liefert false, wenn der Zugriff nicht erhalten bleibt. */

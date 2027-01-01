@@ -8,6 +8,9 @@ ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=120" -f lavfi -
   -c:v libx264 -pix_fmt yuv420p -g 24 -preset ultrafast -c:a aac -metadata:s:a:0 language=ger -metadata:s:a:1 language=eng "$F/Der Nebelturm (2019).mkv"
 printf '1\n00:00:01,000 --> 00:01:50,000\nHallo aus der Untertiteldatei äöü\n' > "$F/Der Nebelturm (2019).de.srt"
 v "$F/2071.Mondfahrt.2021.German.DL.1080p.BluRay.x264-GRUPPE.mp4" 60
+# Durch die Pipe kann ffmpeg nicht zurückspringen. So entsteht eine Datei ohne Cues und ohne Dauer.
+ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=120" -f lavfi -i "sine=f=330:d=120" -c:v libx264 -pix_fmt yuv420p -g 24 \
+  -preset ultrafast -c:a aac -f matroska -live 1 - | cat > "$F/Die Sandbank (2018).mkv"
 v "$S/Staffel 1/Hafenlichter.S01E01.Ankunft.mkv" 25
 v "$S/Staffel 1/Hafenlichter.S01E02.mkv" 25
 v "$S/Staffel 2/Hafenlichter.S02E01.mkv" 25

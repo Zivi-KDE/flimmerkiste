@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -61,11 +62,19 @@ fun LibraryScreen(container: AppContainer, kind: TitleKind, openTitle: (String) 
         ScreenHeader(stringResource(if (isMovies) R.string.nav_movies else R.string.nav_series), onBack = null)
         when {
             shown == null -> Loading(stringResource(R.string.loading))
-            shown.isEmpty() -> CenterMessage(
-                title = null,
-                text = stringResource(if (isMovies) R.string.empty_movies else R.string.empty_series),
-            )
-            else -> PosterGrid(shown, openTitle)
+            shown.isEmpty() -> RefreshBox(container) {
+                // In einer Liste, damit sich auch die leere Seite nach unten ziehen lässt.
+                LazyColumn(Modifier.fillMaxSize()) {
+                    item {
+                        CenterMessage(
+                            title = null,
+                            text = stringResource(if (isMovies) R.string.empty_movies else R.string.empty_series),
+                            modifier = Modifier.fillParentMaxSize(),
+                        )
+                    }
+                }
+            }
+            else -> RefreshBox(container) { PosterGrid(shown, openTitle) }
         }
     }
 }
