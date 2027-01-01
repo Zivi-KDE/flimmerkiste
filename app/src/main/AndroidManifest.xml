@@ -27,8 +27,10 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
             android:exported="false"
             android:label="@string/player_label"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
             android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Flimmerkiste.Player" />
     </application>
 </manifest>

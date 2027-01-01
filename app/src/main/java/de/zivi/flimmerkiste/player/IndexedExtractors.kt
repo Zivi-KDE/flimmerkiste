@@ -11,6 +11,7 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.flv.FlvExtractor
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.ts.TsExtractor
@@ -26,8 +27,8 @@ fun defaultExtractors(): DefaultExtractorsFactory =
     DefaultExtractorsFactory().setTsExtractorTimestampSearchBytes(TS_SEARCH_BYTES)
 
 /**
- * Liefert die üblichen Extraktoren von Media3. Die für MKV, WebM, MPEG-TS und MP4 in Stücken bekommen die
- * Sprungstellen aus [index].
+ * Liefert die üblichen Extraktoren von Media3. Die für MKV, WebM, MPEG-TS, FLV und MP4 in Stücken bekommen
+ * die Sprungstellen aus [index].
  */
 class IndexedExtractorsFactory(private val index: SeekIndex) : ExtractorsFactory {
     // Mit eigenem Index gibt es keine brauchbaren Cues. Ein Verweis ins Leere soll nicht stören.
@@ -43,7 +44,7 @@ class IndexedExtractorsFactory(private val index: SeekIndex) : ExtractorsFactory
         Array(originals.size) { position ->
             val original = originals[position]
             when (original.getUnderlyingImplementation()) {
-                is MatroskaExtractor, is TsExtractor -> IndexedExtractor(original, ::replaceUnseekable)
+                is MatroskaExtractor, is TsExtractor, is FlvExtractor -> IndexedExtractor(original, ::replaceUnseekable)
                 // Die Tabelle vor einem Stück kennt nur dieses Stück. Sie ist springbar, aber viel zu kurz.
                 // Deshalb zählt hier keine der gemeldeten Angaben, auch keine spätere.
                 is FragmentedMp4Extractor -> IndexedExtractor(original) { mp4SeekMap }

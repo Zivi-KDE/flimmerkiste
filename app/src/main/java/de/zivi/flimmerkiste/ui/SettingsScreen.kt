@@ -1,5 +1,6 @@
 package de.zivi.flimmerkiste.ui
 
+import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -142,21 +143,33 @@ private fun FolderSection(container: AppContainer, settings: Settings) {
 
 @Composable
 private fun PlaybackSection(container: AppContainer, settings: Settings) {
+    val context = LocalContext.current
+    val hasPip = remember(context) {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
     Section(stringResource(R.string.settings_playback)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(
-                    value = settings.autoplayNext,
-                    role = Role.Switch,
-                    onValueChange = { enabled -> container.scope.launch { container.setAutoplayNext(enabled) } },
-                )
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.autoplay), Modifier.weight(1f))
-            Switch(checked = settings.autoplayNext, onCheckedChange = null)
+        SwitchRow(stringResource(R.string.autoplay), settings.autoplayNext) { enabled ->
+            container.scope.launch { container.setAutoplayNext(enabled) }
         }
+        if (hasPip) {
+            SwitchRow(stringResource(R.string.pip_on_leave), settings.pipOnLeave) { enabled ->
+                container.scope.launch { container.setPipOnLeave(enabled) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
