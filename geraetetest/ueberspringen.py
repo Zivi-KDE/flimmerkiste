@@ -54,8 +54,8 @@ pruefe("Folge 2 beginnt", warte(r"S1 F2", 10) or (adb("shell", "input", "tap", "
 k = text_knopf("Rückblick überspringen", 15); bild("u04-rueckblick"); druecke("Rückblick überspringen", 10); halte_an(); s, _ = stelle()
 pruefe(f"Folge 2: hinter dem Rückblick ({s} s)", 23 <= s <= 32)
 tippe("^Abspielen$"); k = text_knopf("Intro überspringen", 20); pruefe("Folge 2: Knopf für das Intro", bool(k)); bild("u05-intro")
-if k: x, y = mitte(k); adb("shell", "input", "tap", str(x), str(y)); time.sleep(1.5)
-halte_an(); s, _ = stelle()
+# Der Knopf verschwindet nach zwölf Sekunden von selbst. Mit der Bedienung ist er wieder da.
+halte_an(); druecke("Intro überspringen", 10); s, _ = stelle()
 pruefe(f"Folge 2: hinter dem Intro ({s} s)", 53 <= s <= 63)
 a = angaben("u06-angaben-folge2"); print(a)
 pruefe("Folge 2 (MP4 in Stücken): Rückblick erkannt", passt(a.get("Rückblick"), 0, 25, "erkannt"))
