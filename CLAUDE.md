@@ -40,6 +40,7 @@ etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 | `player/CoarseToFine.kt` | Reihenfolge der Suchstellen für TS und FLV. Reines Kotlin |
 | `player/SeekIndexFiles.kt` | Legt fertige Sprungstellen im Cache-Ordner ab. Reines Kotlin |
 | `player/PictureInPicture.kt`, `PipRules.kt` | Kleines Fenster: Anbindung an Android und Regeln dafür |
+| `player/ForcedTextRules.kt` | Wann erzwungene Untertitel von selbst starten. Reines Kotlin |
 | `player/PendingSeek.kt` | Merkt sich Sprünge, während die Sprungstellen gesucht werden. Reines Kotlin |
 | `player/FileInspector.kt` | Echtes Format und Aufbau einer Datei für die technischen Angaben. Reines Kotlin |
 | `player/IndexedExtractors.kt`, `SeekIndexCache.kt` | Reichen die Sprungstellen an Media3 weiter |
@@ -75,6 +76,8 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
 - Beim Sperren gibt `PlayerSession.onStop` den Player frei und merkt sich Datei, Stelle, Pause oder Wiedergabe, Spurwahl und „ohne
   Ton“. Nach dem Entsperren gilt das, nicht der gespeicherte Stand: Der ist kurz vor Schluss 0 und in den ersten zehn Sekunden
   noch der alte. Gelöscht wird es erst bei `STATE_READY`.
+- Media3 wählt erzwungene Untertitel nur passend zur Sprache der Tonspur. Nennt die keine, wählt `PlayerSession` sie nach
+  `ForcedTextRules`. „Aus“ und jede Wahl von Hand gehen vor.
 - Die Kennung einer Serie enthält das Jahr. Kommt eines dazu, übernimmt `FetchRules.adoptEntries` die alten Angaben.
 - `JsonStore` überschreibt nie eine Datei, die sich nicht lesen ließ. Sie wird vorher umbenannt.
 - Meldet der Player eine Datei beim ersten `STATE_READY` als nicht springbar, baut `PlayerSession` über `SeekIndexCache.force` einen

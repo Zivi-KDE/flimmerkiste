@@ -143,6 +143,8 @@ Serien/
 - Filme am besten mit Jahr in Klammern. Das Jahr hilft bei gleichen Titeln.
 - Folgen erkennt die App als `S01E02`, `s1e2`, `1x02`, `Staffel 1 Folge 2` oder als `02 - Titel` in einem Ordner `Staffel 1`.
 - Untertitel als `.srt` neben das Video legen, mit demselben Namen am Anfang. Kürzel wie `.de` oder `.en` zeigen die Sprache.
+  Untertitel nur für fremdsprachige Stellen heißen `.de.forced.srt`. Sie starten von selbst, wenn ihre Sprache zur Tonspur passt oder
+  die Tonspur keine Sprache nennt.
 - Zusätze wie `1080p`, `German` oder `x265` stören nicht, ebenso ` (1)`, ` - Kopie` und angehängter Werbetext.
 - Namen wie `Der-letzte-Leuchtturm-2014.mkv` versteht die App auch.
 - Unterstützte Endungen: mkv, mp4, m4v, avi, webm, mov, ts.

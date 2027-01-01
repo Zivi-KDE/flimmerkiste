@@ -35,6 +35,9 @@ ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f matroska "$F/Das Salzla
 python3 "$(dirname "$0")/leere_cues.py" "$F/Das Salzlager (2011).mp4"
 # FLV mit falscher Endung. Die Dauer steht im Kopf, eine Liste der Schlüsselbilder nicht.
 ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f flv "$F/Die Kiesgrube (2010).mp4"
+# Die Tonspur nennt keine Sprache. Die deutschen erzwungenen Untertitel müssen trotzdem von selbst starten.
+v "$F/Die Moorbahn (2009).mp4" 120
+for k in en de; do printf '1\n00:00:01,000 --> 00:01:50,000\nSchild (%s)\n' "$k" > "$F/Die Moorbahn (2009).$k.forced.srt"; done
 v "$S/Staffel 1/Hafenlichter.S01E01.Ankunft.mkv" 25
 v "$S/Staffel 1/Hafenlichter.S01E02.mkv" 25
 v "$S/Staffel 2/Hafenlichter.S02E01.mkv" 25
