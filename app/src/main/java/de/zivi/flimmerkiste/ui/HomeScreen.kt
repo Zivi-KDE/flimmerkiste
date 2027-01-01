@@ -120,7 +120,7 @@ private fun HomeContent(
                 )
             }
         }
-        items(state.rows, key = { it.id }, contentType = { it.kind == RowKind.CONTINUE }) { row ->
+        items(state.rows, key = { it.kind.name }, contentType = { it.kind == RowKind.CONTINUE }) { row ->
             TitleRow(row, openTitle, play)
         }
     }
@@ -201,10 +201,7 @@ private fun Hero(hero: HomeHero, onPlay: (HomeHero) -> Unit, onInfo: (HomeHero) 
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val facts = listOfNotNull(shown.year?.toString()) + shown.genres.take(3)
-                if (facts.isNotEmpty()) {
-                    Text(facts.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                shown.year?.let { Text(it.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 // Auf schmalen Handys rutscht der zweite Knopf in die nächste Zeile.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onClick = { onPlay(current) }) {
@@ -241,13 +238,13 @@ private fun Hero(hero: HomeHero, onPlay: (HomeHero) -> Unit, onInfo: (HomeHero) 
 
 @Composable
 private fun TitleRow(row: HomeRow, openTitle: (String) -> Unit, play: (String, String, Boolean) -> Unit) {
-    val title = when (row.kind) {
-        RowKind.CONTINUE -> stringResource(R.string.row_continue)
-        RowKind.RECENT -> stringResource(R.string.row_recent)
-        RowKind.SERIES -> stringResource(R.string.row_series)
-        RowKind.MOVIES -> stringResource(R.string.row_movies)
-        RowKind.GENRE -> row.genre.orEmpty()
-    }
+    val title = stringResource(
+        when (row.kind) {
+            RowKind.CONTINUE -> R.string.row_continue
+            RowKind.SERIES -> R.string.row_series
+            RowKind.MOVIES -> R.string.row_movies
+        },
+    )
     Column(Modifier.padding(top = 22.dp)) {
         SectionTitle(title, Modifier.padding(horizontal = screenPadding()))
         LazyRow(

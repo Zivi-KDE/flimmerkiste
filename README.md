@@ -92,7 +92,7 @@ Aus demselben Grund lässt sich eine selbst gebaute APK nicht über eine Fassung
 ### Gerätetest
 
 Der Gerätetest bedient die App auf einem Emulator bei GitHub. Er läuft nur auf Knopfdruck unter **Actions → Gerätetest → Run
-workflow**, dauert etwa 15 bis 20 Minuten und benutzt selbst erzeugte Testvideos.
+workflow**, dauert etwa 20 bis 30 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Einrichten
 
@@ -153,8 +153,8 @@ Stimmt ein Titelbild nicht, hilft auf der Detailseite **Falscher Treffer?**.
 Die App nutzt die Decoder deines Handys. Fehlt dort ein Format, etwa DTS beim Ton, erscheint eine Meldung mit dem Namen des
 Formats. Eine Fassung mit H.264 und AAC läuft fast überall.
 
-Manche MKV-Dateien enthalten kein Verzeichnis zum Springen. Die App baut es dann vor dem ersten Abspielen selbst, das kann ein paar
-Sekunden dauern. Erscheint „Diese Datei lässt kein Springen zu“, beginnt die Datei von vorn. Dein alter Stand bleibt gespeichert,
+Manche MKV- und MP4-Dateien enthalten kein brauchbares Verzeichnis zum Springen. Die App baut es dann vor dem ersten Abspielen
+selbst, das kann bis zu zehn Sekunden dauern. Erscheint „Diese Datei lässt kein Springen zu“, beginnt die Datei von vorn. Dein alter Stand bleibt gespeichert,
 bis du weiter geschaut hast.
 
 Lässt sich die Dauer einer Datei nicht bestimmen, zeigt der Player statt der Zeitleiste nur die laufende Zeit.

@@ -39,9 +39,6 @@ data class TmdbHit(
 data class TmdbSearchPage(val results: List<TmdbHit> = emptyList())
 
 @Serializable
-data class TmdbGenre(val name: String? = null)
-
-@Serializable
 data class TmdbDetails(
     val id: Int,
     val title: String? = null,
@@ -53,7 +50,6 @@ data class TmdbDetails(
     @SerialName("backdrop_path") val backdropPath: String? = null,
     val runtime: Int? = null,
     @SerialName("episode_run_time") val episodeRunTime: List<Int> = emptyList(),
-    val genres: List<TmdbGenre> = emptyList(),
 ) {
     val displayTitle: String? get() = (title ?: name)?.takeIf { it.isNotBlank() }
     val year: Int? get() = yearOf(releaseDate ?: firstAirDate)

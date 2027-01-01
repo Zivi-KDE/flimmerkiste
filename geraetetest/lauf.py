@@ -61,19 +61,71 @@ def warte_ton(sek=25):
 
 def sekunden(zeit): return sum(int(t) * f for t, f in zip(zeit.split(":"), (60, 1)))
 
+def reiter(name):
+    """Tippt unten in die Leiste. Auf der Startseite heißen auch zwei Reihen "Serien" und "Filme"."""
+    ende = time.time() + 15
+    while time.time() < ende:
+        if ks := [k for k in knoten() if k.get("text") == name]:
+            x, y = max((mitte(k) for k in ks), key=lambda m: m[1])
+            adb("shell", "input", "tap", str(x), str(y)); time.sleep(2); return
+        time.sleep(1)
+    pruefe(f"Reiter gefunden: {name}", False)
+
+def zeitangaben(): return [k["text"] for k in knoten() if re.fullmatch(r"\d+:\d\d", k.get("text", ""))]
+
 def setzt_fort(film, name, bildname):
     """Spielt einen Film 45 Sekunden, startet die App neu und prüft die Stelle. Liefert die Zeiten im Player."""
-    tippe("^Filme$"); tippe(film); tippe("^Abspielen$"); time.sleep(45)
+    reiter("Filme"); tippe(film); tippe("^Abspielen$"); time.sleep(45)
     adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
     adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); time.sleep(5)
     zeiten = []
     for _ in range(3):
         adb("shell", "input", "tap", "800", "220"); time.sleep(1)
-        zeiten = [k["text"] for k in knoten() if re.fullmatch(r"\d+:\d\d", k.get("text", ""))]
+        zeiten = zeitangaben()
         if zeiten: break
     bild(bildname)
     pruefe(f"{name} setzt fort {zeiten}", bool(zeiten) and sekunden(zeiten[0]) >= 20)
     return zeiten
+
+def halte_an():
+    """Hält den Player an. Dann bleibt die Bedienung stehen und die Zeit läuft nicht weiter."""
+    for _ in range(10):
+        ks = knoten()
+        if finde("^Zeitleiste$", ks) and finde("^Abspielen$", ks): return True
+        x, y = mitte(k) if (k := finde("^Pause$", ks)) else (800, 220)
+        adb("shell", "input", "tap", str(x), str(y)); time.sleep(1)
+    return False
+
+def stelle():
+    """Laufende Zeit und Dauer in Sekunden, 0 wenn eine davon fehlt."""
+    zeiten = [sekunden(z) for z in zeitangaben()]
+    return (zeiten + [0, 0])[:2]
+
+def springt(film, name, dauer, bildname):
+    """Prüft Knöpfe, Zeitleiste, Dauer und Fortsetzen an einer Datei mit bekannter Dauer in Sekunden."""
+    adb("shell", "am", "force-stop", PAKET); start()
+    reiter("Filme"); tippe(film); tippe("^Abspielen$"); warte_ton()
+    pruefe(f"{name}: lässt sich anhalten", halte_an())
+    vorher, gesamt = stelle()
+    pruefe(f"{name}: Dauer stimmt ({gesamt} s)", abs(gesamt - dauer) <= 2)
+    for _ in range(3): tippe("^10 Sekunden vor$")
+    nachher, _ = stelle()
+    pruefe(f"{name}: dreimal vor ({vorher} s auf {nachher} s)", nachher - vorher >= 28)
+    tippe("^10 Sekunden zurück$"); zurueck, _ = stelle()
+    pruefe(f"{name}: einmal zurück ({nachher} s auf {zurueck} s)", 8 <= nachher - zurueck <= 12)
+    if leiste := finde("^Zeitleiste$"):
+        links, _, rechts, _ = map(int, re.findall(r"\d+", leiste["bounds"])); x, y = mitte(leiste)
+        von = links + (rechts - links) * zurueck // dauer
+        adb("shell", "input", "swipe", str(von), str(y), str(x), str(y), "800"); time.sleep(3)
+    gezogen, gesamt = stelle(); bild(bildname)
+    pruefe(f"{name}: Ziehen auf die Mitte ({gezogen} s)", abs(gezogen - dauer / 2) <= dauer * 0.06)
+    pruefe(f"{name}: Dauer bleibt ({gesamt} s)", abs(gesamt - dauer) <= 2)
+    tippe("^Abspielen$"); ton = warte_ton(); time.sleep(6); halte_an(); weiter, _ = stelle()
+    pruefe(f"{name}: läuft danach weiter ({gezogen} s auf {weiter} s)", ton and weiter >= gezogen + 3)
+    adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+    adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); warte_ton(); halte_an(); wieder, _ = stelle()
+    # Der Player beginnt zwei Sekunden vor der alten Stelle.
+    pruefe(f"{name}: setzt fort ({wieder} s)", wieder >= weiter - 4)
 
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c"); start()
@@ -85,16 +137,20 @@ tippe("^Movies$"); tippe("^Flimmer$")
 tippe("Use this folder"); tippe("^Allow$")
 pruefe("Ordner übernommen", warte("Flimmer")); bild("03-gewaehlt")
 tippe("Los geht")
-pruefe("Startseite mit Reihen", warte("Zuletzt hinzugef", 40)); time.sleep(2); bild("04-start")
-tippe("^Filme$"); time.sleep(1); bild("05-filme")
+# "Mehr Infos" steht im großen Bild und erscheint erst, wenn Titel da sind.
+pruefe("Startseite mit Titeln", warte("^Mehr Infos$", 40)); time.sleep(2); bild("04-start")
+ks = knoten()
+pruefe("Startseite mit Reihen", len([k for k in ks if k.get("text") == "Serien"]) >= 2)
+pruefe("Keine Reihe nach Datum", not finde("Zuletzt hinzugef", ks))
+reiter("Filme"); time.sleep(1); bild("05-filme")
 ks = knoten()
 pruefe("Film mit Jahr erkannt", bool(finde("Nebelturm", ks)))
 pruefe("Jahreszahl im Titel bleibt", bool(finde("2071.*Mondfahrt", ks)))
 pruefe("Zusätze entfernt", not finde("GRUPPE|1080p|BluRay", ks))
-tippe("^Serien$"); pruefe("Serie erkannt", warte("Hafenlichter")); bild("06-serien")
+reiter("Serien"); pruefe("Serie erkannt", warte("Hafenlichter")); bild("06-serien")
 tippe("Hafenlichter"); pruefe("Folgenliste", warte("Ankunft|Folge 1")); pruefe("Staffelauswahl", bool(finde("Staffel 1"))); bild("07-serie")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
-tippe("^Filme$"); tippe("Nebelturm"); bild("08-film")
+reiter("Filme"); tippe("Nebelturm"); bild("08-film")
 tippe("^Abspielen$"); ton = warte_ton(); bild("09-player")
 pruefe("Ton läuft im Player", ton)
 adb("shell", "input", "tap", "800", "220"); time.sleep(1); bild("10-bedienung")
@@ -111,7 +167,7 @@ if finde("Von vorn") is None and finde("Weiterschauen") is None: adb("shell", "i
 pruefe("Detailseite kennt den Fortschritt", warte("Weiterschauen|Von vorn", 8)); bild("12-fortschritt")
 adb("shell", "am", "force-stop", PAKET); start()
 pruefe("Weiterschauen übersteht Neustart", warte("^Fortfahren$", 15) and bool(finde("Nebelturm"))); bild("13-neustart")
-tippe("^Serien$"); tippe("Hafenlichter"); tippe("^Abspielen$|Abspielen")
+reiter("Serien"); tippe("Hafenlichter"); tippe("^Abspielen$|Abspielen")
 time.sleep(18); ok = False
 for _ in range(20):
     k = finde("Jetzt abspielen|Nächste Folge in|S1 F2")
@@ -127,14 +183,18 @@ adb("shell", "am", "force-stop", PAKET); start()
 # Bei einer MP4-Datei in Stücken steht keine Dauer im Kopf. Die App muss sie selbst ausrechnen.
 zeiten = setzt_fort("Wolkenhafen", "MP4 in Stücken", "16c-mp4-stuecke")
 pruefe(f"MP4 in Stücken zeigt eine Dauer {zeiten}", len(zeiten) > 1 and sekunden(zeiten[1]) > 0)
+# MP4-Dateien in Stücken, für die die App eigene Sprungstellen baut. Alle drei dauern fünf Minuten.
+springt("Glasbucht", "MP4 ohne Tabelle", 300, "16d-ohne-tabelle")
+springt("Kupferwald", "MP4 mit Tabelle je Stück", 300, "16e-tabelle-je-stueck")
+springt("Steinmeer", "MP4 aus HLS-Stücken", 300, "16f-hls-stuecke")
 adb("shell", "am", "force-stop", PAKET); start()
-tippe("^Filme$"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
+reiter("Filme"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()
 tippe("^Suche$"); tippe("Titel suchen", 6, False); adb("shell", "input", "text", "mond"); time.sleep(2)
 pruefe("Suche findet", bool(finde("Mondfahrt"))); bild("18-suche"); adb("shell", "input", "keyevent", "BACK")
 adb("shell", "am", "force-stop", PAKET); start(); tippe("Einstellungen"); pruefe("Einstellungen mit TMDB-Hinweis", warte("Wiedergabe", 8)); bild("19-einstellungen")
 adb("shell", "rm", "/sdcard/Movies/Flimmer/Filme/Kaputte*"); tippe("neu einlesen", 8, False); time.sleep(4)
-adb("shell", "input", "keyevent", "BACK"); time.sleep(1); tippe("^Filme$"); pruefe("Gelöschte Datei verschwindet", not finde("Kaputte"))
+adb("shell", "input", "keyevent", "BACK"); time.sleep(1); reiter("Filme"); pruefe("Gelöschte Datei verschwindet", not finde("Kaputte"))
 log = adb("logcat", "-d", "-b", "crash"); pruefe("Kein Absturz", PAKET not in log); print(log[-3500:] if PAKET in log else "")
 for n in sorted(os.listdir("bilder")):
     subprocess.run(["convert", f"bilder/{n}", "-resize", "900x900>", "-quality", "60", f"/tmp/{n}.jpg"])

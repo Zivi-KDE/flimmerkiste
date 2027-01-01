@@ -5,78 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class Mp4DurationReaderTest {
-    private class Bytes(private val data: ByteArray) : ByteSource {
-        override val size: Long = data.size.toLong()
-        var bytesRead = 0
-            private set
-
-        override fun read(position: Long, count: Int): ByteArray {
-            if (position < 0 || position >= data.size) return ByteArray(0)
-            val start = position.toInt()
-            return data.copyOfRange(start, minOf(data.size, start + count)).also { bytesRead += it.size }
-        }
-    }
-
-    // Bausteine einer MP4-Datei
-
-    private fun int(value: Long): ByteArray = ByteArray(4) { (value shr ((3 - it) * 8)).toByte() }
-
-    private fun long(value: Long): ByteArray = ByteArray(8) { (value shr ((7 - it) * 8)).toByte() }
-
-    private fun join(parts: List<ByteArray>): ByteArray = parts.fold(ByteArray(0)) { all, part -> all + part }
-
-    private fun name(type: String): ByteArray = type.toByteArray(Charsets.ISO_8859_1)
-
-    private fun box(type: String, vararg content: ByteArray): ByteArray {
-        val data = join(content.toList())
-        return int(data.size + 8L) + name(type) + data
-    }
-
-    private fun longBox(type: String, vararg content: ByteArray): ByteArray {
-        val data = join(content.toList())
-        return int(1) + name(type) + long(data.size + 16L) + data
-    }
-
-    private fun track(id: Long, timescale: Long): ByteArray = box(
-        "trak",
-        box("tkhd", int(0), int(0), int(0), int(id), ByteArray(68)),
-        box("mdia", box("mdhd", int(0), int(0), int(0), int(timescale), int(0), int(0))),
-    )
-
-    /** Version 1 mit Zeitangaben in 64 Bit. */
-    private fun longTrack(id: Long, timescale: Long): ByteArray = box(
-        "trak",
-        box("tkhd", int(VERSION_1), long(0), long(0), int(id), ByteArray(72)),
-        box("mdia", box("mdhd", int(VERSION_1), long(0), long(0), int(timescale), long(0), int(0))),
-    )
-
-    private fun defaults(id: Long, duration: Long): ByteArray =
-        box("trex", int(0), int(id), int(1), int(duration), int(0), int(0))
-
-    private fun fragment(vararg tracks: ByteArray): ByteArray = box("moof", box("mfhd", int(0), int(1)), *tracks)
-
-    private fun trackHeader(id: Long, duration: Long? = null): ByteArray =
-        if (duration == null) box("tfhd", int(0x020000), int(id)) else box("tfhd", int(0x020008), int(id), int(duration))
-
-    private fun startTime(ticks: Long): ByteArray = box("tfdt", int(0), int(ticks))
-
-    /** Einträge ohne eigene Dauer, nur mit Größe. */
-    private fun plainRun(samples: Int): ByteArray =
-        box("trun", int(0x201), int(samples.toLong()), int(0), ByteArray(samples * 4))
-
-    /** Einträge mit Dauer und Größe, dazu Datenversatz und Merkmale des ersten Eintrags. */
-    private fun timedRun(vararg durations: Long): ByteArray = box(
-        "trun",
-        int(0x305),
-        int(durations.size.toLong()),
-        int(0),
-        int(0),
-        join(durations.map { int(it) + int(999_999) }),
-    )
-
-    private val media = box("mdat", ByteArray(500) { 0x55 })
-    private val start = box("ftyp", name("isom"), int(0))
+class Mp4DurationReaderTest : Mp4TestBytes() {
     private val head = start + box("moov", box("mvhd", ByteArray(100)), track(1, 1_000), box("mvex", defaults(1, 40)))
 
     private fun durationOf(data: ByteArray): Long? = Mp4DurationReader(Bytes(data)).durationMs()
@@ -215,9 +144,5 @@ class Mp4DurationReaderTest {
         var calls = 0
         val reader = Mp4DurationReader(Bytes(head + fragment + media + fragment + media)) { ++calls > 12 }
         assertNull(reader.durationMs())
-    }
-
-    private companion object {
-        const val VERSION_1 = 0x01000000L
     }
 }

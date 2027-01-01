@@ -15,7 +15,7 @@ ist für die Öffentlichkeit gedacht: Nichts Privates in Code, Tests, Bilder ode
   für Pull Requests benutzen.
 
 Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`) läuft nur auf Knopfdruck unter Actions, dauert
-etwa 15 bis 20 Minuten und benutzt selbst erzeugte Testvideos.
+etwa 20 bis 30 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
 
@@ -32,9 +32,11 @@ etwa 15 bis 20 Minuten und benutzt selbst erzeugte Testvideos.
 | `data/FrameStore.kt` | Standbilder und Dauer aus der Videodatei über `MediaMetadataRetriever` |
 | `player/` | `PlayerSession` steuert den ExoPlayer, `PlayerScreen` zeigt die Bedienung |
 | `player/MatroskaIndexer.kt` | Sprungstellen für MKV ohne Cues. Reines Kotlin |
-| `player/IndexedExtractors.kt`, `SeekIndexCache.kt` | Reichen diese Sprungstellen an Media3 weiter |
-| `player/Mp4DurationReader.kt` | Dauer von MP4-Dateien in Stücken. Reines Kotlin |
-| `player/FileSource.kt` | Liest Videodateien stückweise für die beiden Kotlin-Klassen |
+| `player/Mp4Indexer.kt` | Sprungstellen und Dauer für MP4 in Stücken ohne brauchbare Tabelle. Reines Kotlin |
+| `player/Mp4DurationReader.kt` | Dauer von MP4 in Stücken, falls sie sonst keiner kennt. Reines Kotlin |
+| `player/Mp4Boxes.kt` | Gemeinsamer Box-Code der beiden MP4-Klassen |
+| `player/IndexedExtractors.kt`, `SeekIndexCache.kt` | Reichen die Sprungstellen an Media3 weiter |
+| `player/FileSource.kt` | Liest Videodateien stückweise für diese Kotlin-Klassen |
 | `ui/` | Bildschirme in Compose. `Navigation.kt` hält einen einfachen Stapel von Routen |
 
 Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateFlow` im Container, dann Compose.
@@ -55,4 +57,7 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
 - Wer die Suche bei TMDB verbessert, erhöht `FetchRules.SEARCH_VERSION`. Dann werden erfolglose Suchen sofort wiederholt.
 - Die App lädt keine Videos aus dem Internet und bindet keine Webseiten an. Auch Texte und README nennen keine Bezugsquellen.
 - Eine geschätzte Dauer darf nie zu kurz sein, sonst gilt ein Film zu früh als gesehen. Im Zweifel bleibt sie unbekannt.
+- Steht in einer MP4-Datei eine Tabelle (`sidx`) vor jedem Stück, meldet Media3 eine springbare, aber viel zu kurze SeekMap.
+  Mit eigenem Index ersetzt `IndexedExtractorsFactory` bei MP4 deshalb jede gemeldete SeekMap, bei MKV nur nicht springbare.
+- Die Startseite zeigt nur Weiterschauen, Serien und Filme. Genres werden nirgends angezeigt und nicht gespeichert.
 - `removeLast()`, `removeFirst()` und `reversed()` auf veränderbaren Listen meiden. Sie stürzen auf älteren Android-Versionen ab.

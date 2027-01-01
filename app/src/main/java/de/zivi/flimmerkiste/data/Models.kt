@@ -94,7 +94,6 @@ data class Metadata(
     val overview: String? = null,
     val posterPath: String? = null,
     val backdropPath: String? = null,
-    val genres: List<String> = emptyList(),
     val runtimeMinutes: Int? = null,
     val seasons: Map<Int, List<EpisodeInfo>> = emptyMap(),
     /** Von Hand gewählt. Wird nicht automatisch ersetzt. */

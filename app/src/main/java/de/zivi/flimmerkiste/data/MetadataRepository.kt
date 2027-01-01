@@ -126,7 +126,6 @@ class MetadataRepository(
             overview = german.overview.orNull() ?: english?.overview.orNull(),
             posterPath = german.posterPath ?: english?.posterPath,
             backdropPath = german.backdropPath ?: english?.backdropPath,
-            genres = german.genres.mapNotNull { it.name.orNull() },
             runtimeMinutes = (german.runtime ?: german.episodeRunTime.firstOrNull())?.takeIf { it > 0 },
             seasons = seasons,
             fetchedAt = System.currentTimeMillis(),
