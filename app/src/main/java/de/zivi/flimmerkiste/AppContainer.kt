@@ -177,7 +177,12 @@ class AppContainer(private val context: Context) {
         val trimmed = key.trim()
         if (trimmed.isNotEmpty()) tmdb.checkKey(trimmed)
         settingsStore.update { it.copy(tmdbKey = trimmed) }
-        if (trimmed.isNotEmpty()) retryMetadata()
+        if (trimmed.isNotEmpty()) {
+            retryMetadata()
+        } else {
+            // Ein neuer Durchlauf räumt auch eine alte Fehlermeldung zum entfernten Schlüssel weg.
+            metadataTrigger.value += 1
+        }
     }
 
     /** Sucht noch einmal nach allem, was bisher keinen Treffer hat. */

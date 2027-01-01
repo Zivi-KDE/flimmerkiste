@@ -161,6 +161,55 @@ def kleines_fenster(film):
     adb("shell", "input", "keyevent", "HOME"); time.sleep(4); bild("16l-pause-verlassen")
     pruefe("Kleines Fenster: bei Pause keines", not ist_klein())
 
+def sperre(name):
+    """Schaltet den Bildschirm aus. Danach darf nichts mehr zu hören sein."""
+    adb("shell", "input", "keyevent", "POWER"); time.sleep(4)
+    pruefe(f"{name}: Bildschirm ist aus", "mWakefulness=Awake" not in adb("shell", "dumpsys", "power"))
+    pruefe(f"{name}: Ton ist aus", not laeuft())
+
+def entsperre():
+    adb("shell", "input", "keyevent", "POWER"); time.sleep(2)
+    adb("shell", "wm", "dismiss-keyguard"); time.sleep(4)
+
+def sperren_im_player(film):
+    """Sperrt beim Abspielen, gleich nach "Von vorn" und kurz vor Schluss. Der Film muss 300 Sekunden dauern."""
+    adb("shell", "am", "force-stop", PAKET); start()
+    reiter("Filme"); tippe(film); tippe("^Fortfahren$"); warte_ton(); halte_an(); vorher, _ = stelle()
+    pruefe(f"Sperren: Film steht für die Prüfung weit genug hinten ({vorher} s)", 90 <= vorher <= 200)
+    tippe("^Abspielen$"); warte_ton(); sperre("Sperren beim Abspielen"); entsperre()
+    pruefe("Sperren beim Abspielen: spielt danach weiter", warte_ton(10))
+    pruefe("Sperren beim Abspielen: danach anhalten", halte_an()); nachher, _ = stelle(); bild("16m-entsperrt")
+    pruefe(f"Sperren beim Abspielen: Stelle stimmt ({vorher} s auf {nachher} s)", vorher - 3 <= nachher <= vorher + 60)
+    adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+    # In den ersten zehn Sekunden ist noch der alte Stand gespeichert. Er darf nicht zurückkommen.
+    tippe("^Von vorn$"); warte_ton(); sperre("Sperren nach Von vorn"); entsperre()
+    warte_ton(10); pruefe("Sperren nach Von vorn: danach anhalten", halte_an()); nachher, _ = stelle(); bild("16n-von-vorn")
+    pruefe(f"Sperren nach Von vorn: Stelle stimmt ({nachher} s)", nachher <= 60)
+    # Ab 95 Prozent gilt der Film als gesehen. Angehalten, damit er während der Prüfung nicht zu Ende läuft.
+    if leiste := finde("^Zeitleiste$"):
+        links, _, rechts, _ = map(int, re.findall(r"\d+", leiste["bounds"])); _, y = mitte(leiste)
+        von, bis = (links + (rechts - links) * s // 300 for s in (nachher, 265))
+        adb("shell", "input", "swipe", str(von), str(y), str(bis), str(y), "800"); time.sleep(3)
+    vorher, _ = stelle()
+    for _ in range(5):
+        if vorher >= 286 or vorher < 200: break
+        tippe("^10 Sekunden vor$"); vorher, _ = stelle()
+    pruefe(f"Sperren kurz vor Schluss: Stelle erreicht ({vorher} s)", 286 <= vorher < 300)
+    sperre("Sperren kurz vor Schluss"); entsperre(); nachher, _ = stelle(); bild("16o-schluss")
+    pruefe(f"Sperren kurz vor Schluss: Stelle stimmt ({vorher} s auf {nachher} s)", vorher - 3 <= nachher <= vorher)
+    pruefe("Sperren kurz vor Schluss: bleibt angehalten", bool(finde("^Abspielen$")))
+
+def sperren_im_kleinen_fenster(film):
+    adb("shell", "am", "force-stop", PAKET); start()
+    reiter("Filme"); tippe(film); tippe("^Fortfahren$"); warte_ton(); halte_an(); vorher, _ = stelle()
+    tippe("^Abspielen$"); warte_ton(); adb("shell", "input", "keyevent", "HOME"); time.sleep(12)
+    pruefe("Sperren im kleinen Fenster: Fenster ist da", ist_klein())
+    sperre("Sperren im kleinen Fenster"); entsperre(); bild("16p-klein-entsperrt")
+    pruefe("Sperren im kleinen Fenster: bleibt danach still", not laeuft())
+    # Nach dem Beenden der App zählt nur noch, was wirklich gespeichert ist.
+    adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); warte_ton(); halte_an(); nachher, _ = stelle()
+    pruefe(f"Sperren im kleinen Fenster: Stand gespeichert ({vorher} s auf {nachher} s)", vorher + 8 <= nachher <= vorher + 90)
+
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c"); start()
 pruefe("Willkommen erscheint", warte("Willkommen")); bild("01-willkommen")
@@ -226,6 +275,9 @@ springt("Sternwarte", "TS mit Resten am Ende", 300, "16g-ts", ["Format: MPEG-TS"
 springt("Salzlager", "MKV mit leeren Cues", 300, "16h-leere-cues", ["Format: MKV", "Springen: ja, erzwungener Index"])
 springt("Kiesgrube", "FLV ohne Schlüsselbildliste", 300, "16i-flv", ["Format: FLV", "Springen: ja, erzwungener Index", "Erste Bytes: 46 4C 56 "])
 kleines_fenster("Steinmeer")
+# Beide Filme stehen nach den Prüfungen oben etwa in der Mitte.
+sperren_im_player("Kupferwald")
+sperren_im_kleinen_fenster("Glasbucht")
 adb("shell", "am", "force-stop", PAKET); start()
 reiter("Filme"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()

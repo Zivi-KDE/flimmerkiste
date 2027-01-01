@@ -28,6 +28,8 @@ class FolderScanner(private val resolver: ContentResolver) {
         val files: List<FoundFile>,
         /** Unterordner, die sich nicht lesen ließen. Ihre bekannten Dateien bleiben erhalten. */
         val failedFolders: List<List<String>>,
+        /** Ob Dateien übergangen wurden, die gerade noch geladen werden. */
+        val hasUnfinished: Boolean,
     )
 
     private data class Folder(val documentId: String, val path: List<String>)
@@ -63,6 +65,7 @@ class FolderScanner(private val resolver: ContentResolver) {
         val rootId = DocumentsContract.getTreeDocumentId(tree)
         val files = ArrayList<FoundFile>()
         val failed = ArrayList<List<String>>()
+        var hasUnfinished = false
         val visited = hashSetOf(rootId)
         val pending = ArrayDeque<Folder>()
         pending.addLast(Folder(rootId, listOf(rootName)))
@@ -83,9 +86,20 @@ class FolderScanner(private val resolver: ContentResolver) {
                 }
             }
             files += videosIn(tree, folder, children)
+            if (!hasUnfinished) hasUnfinished = hasUnfinished(children)
             onFound(files.size)
         }
-        Result(files, failed)
+        Result(files, failed, hasUnfinished)
+    }
+
+    private fun hasUnfinished(children: List<Child>): Boolean {
+        val now = System.currentTimeMillis()
+        val names = children.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
+        return children.any { child ->
+            child.mimeType != Document.MIME_TYPE_DIR && CopyCheck.isStillGrowing(child.modified, now) &&
+                (CopyCheck.isPartialVideo(child.name, FilenameParser.VIDEO_EXTENSIONS) ||
+                    (isVideo(child) && (child.isEmpty || CopyCheck.hasPartialName(child.name, names))))
+        }
     }
 
     private fun videosIn(tree: Uri, folder: Folder, children: List<Child>): List<FoundFile> {

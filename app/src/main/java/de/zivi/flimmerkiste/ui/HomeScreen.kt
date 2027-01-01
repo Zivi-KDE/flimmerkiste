@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -162,17 +162,18 @@ private fun Hero(hero: HomeHero, onPlay: (HomeHero) -> Unit, onInfo: (HomeHero) 
     ) { current ->
         val shown = current.view
         val target = current.target
-        Box(Modifier.fillMaxWidth().height(heroHeight)) {
+        // Bei großer Schrift braucht der Text mehr Platz. Dann wächst das Bild mit.
+        Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
             Artwork(
                 name = shown.name,
                 imageUrl = shown.backdropUrl ?: shown.posterUrl,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.matchParentSize(),
                 showName = false,
                 frameOf = target?.file ?: shown.title.files.firstOrNull(),
             )
             Box(
                 Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
                         Brush.verticalGradient(
                             0.35f to Color.Transparent,
@@ -184,7 +185,9 @@ private fun Hero(hero: HomeHero, onPlay: (HomeHero) -> Unit, onInfo: (HomeHero) 
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(horizontal = screenPadding(), vertical = 16.dp),
+                    // Oben liegt die Leiste mit dem Namen der App darüber.
+                    .statusBarsPadding()
+                    .padding(start = screenPadding(), end = screenPadding(), top = 64.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (target != null) {

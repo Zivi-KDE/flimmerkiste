@@ -15,7 +15,7 @@ ist für die Öffentlichkeit gedacht: Nichts Privates in Code, Tests, Bilder ode
   für Pull Requests benutzen.
 
 Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`) läuft nur auf Knopfdruck unter Actions, dauert
-etwa 30 bis 40 Minuten und benutzt selbst erzeugte Testvideos.
+etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
 
@@ -72,6 +72,10 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
   Fenster zwei Player. Beim Wechsel ins kleine Fenster darf sie nicht neu entstehen, siehe `configChanges` im Manifest.
 - Das kleine Fenster erscheint von selbst nur, wenn etwas läuft oder gleich läuft (`PipRules.mayEnter`). Alle Aufrufe an Android
   dafür gehen über `PictureInPicture`, das Fehler abfängt.
+- Beim Sperren gibt `PlayerSession.onStop` den Player frei und merkt sich Datei, Stelle, Pause oder Wiedergabe, Spurwahl und „ohne
+  Ton“. Nach dem Entsperren gilt das, nicht der gespeicherte Stand: Der ist kurz vor Schluss 0 und in den ersten zehn Sekunden
+  noch der alte. Gelöscht wird es erst bei `STATE_READY`.
+- Die Kennung einer Serie enthält das Jahr. Kommt eines dazu, übernimmt `FetchRules.adoptEntries` die alten Angaben.
 - `JsonStore` überschreibt nie eine Datei, die sich nicht lesen ließ. Sie wird vorher umbenannt.
 - Meldet der Player eine Datei beim ersten `STATE_READY` als nicht springbar, baut `PlayerSession` über `SeekIndexCache.force` einen
   Index, der vorhandene Tabellen nicht beachtet, und öffnet die Datei damit neu. Höchstens einmal je geöffneter Datei. Die Meldung

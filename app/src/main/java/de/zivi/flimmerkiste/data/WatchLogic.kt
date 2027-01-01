@@ -28,6 +28,21 @@ object WatchLogic {
         !canSeek && positionMs < savedMs
 
     /**
+     * Stelle, die sich der Player beim Sperren oder Verlassen merkt. Anders als der gespeicherte Stand gilt sie
+     * auch in den ersten Sekunden und kurz vor Schluss.
+     */
+    fun positionToRemember(canSeek: Boolean, savedMs: Long, positionMs: Long): Long =
+        if (keepsSavedPosition(canSeek, savedMs, positionMs)) savedMs else positionMs.coerceAtLeast(0L)
+
+    /**
+     * Stand, mit dem eine Datei geöffnet wird.
+     *
+     * @param rememberedMs Ergebnis von [positionToRemember] für dieselbe Datei, sonst null
+     */
+    fun positionToOpen(rememberedMs: Long?, startOver: Boolean, savedMs: Long?): Long =
+        rememberedMs ?: if (startOver) 0L else savedMs ?: 0L
+
+    /**
      * Wo es weitergeht, wenn eine Datei erst nach dem Start springbar wird. Eine gespeicherte Stelle, die der
      * Player nicht erreichen konnte, geht vor. Wer schon weiter geschaut hat, bleibt dort.
      */
