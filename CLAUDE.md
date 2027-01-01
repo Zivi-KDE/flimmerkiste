@@ -40,6 +40,7 @@ etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 | `player/CoarseToFine.kt` | Reihenfolge der Suchstellen für TS und FLV. Reines Kotlin |
 | `player/SeekIndexFiles.kt` | Legt fertige Sprungstellen im Cache-Ordner ab. Reines Kotlin |
 | `player/PictureInPicture.kt`, `PipRules.kt` | Kleines Fenster: Anbindung an Android und Regeln dafür |
+| `player/BrightnessBar.kt`, `BrightnessRules.kt` | Helligkeitsregler im Player und seine Umrechnung |
 | `player/ForcedTextRules.kt` | Wann erzwungene Untertitel von selbst starten. Reines Kotlin |
 | `player/PendingSeek.kt` | Merkt sich Sprünge, während die Sprungstellen gesucht werden. Reines Kotlin |
 | `player/FileInspector.kt` | Echtes Format und Aufbau einer Datei für die technischen Angaben. Reines Kotlin |
@@ -73,6 +74,8 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
   Fenster zwei Player. Beim Wechsel ins kleine Fenster darf sie nicht neu entstehen, siehe `configChanges` im Manifest.
 - Das kleine Fenster erscheint von selbst nur, wenn etwas läuft oder gleich läuft (`PipRules.mayEnter`). Alle Aufrufe an Android
   dafür gehen über `PictureInPicture`, das Fehler abfängt.
+- Die Helligkeit im Player gilt nur für sein Fenster (`screenBrightness`), nie für das Handy. Im kleinen Fenster wird sie
+  zurückgenommen, sonst bliebe das ganze Handy so.
 - Beim Sperren gibt `PlayerSession.onStop` den Player frei und merkt sich Datei, Stelle, Pause oder Wiedergabe, Spurwahl und „ohne
   Ton“. Nach dem Entsperren gilt das, nicht der gespeicherte Stand: Der ist kurz vor Schluss 0 und in den ersten zehn Sekunden
   noch der alte. Gelöscht wird es erst bei `STATE_READY`.

@@ -123,6 +123,7 @@ fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Uni
             hint = null
         }
     }
+    val brightness = rememberPlayerBrightness(isActive = !pip.isActive)
     KeepScreenOn(session.isPlaying || session.isBuffering || session.countdown != null)
 
     Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
@@ -168,6 +169,7 @@ fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Uni
                                     Alignment.CenterStart
                                 },
                             )
+                            .safeDrawingPadding()
                             .padding(horizontal = 72.dp)
                             .background(Color.Black.copy(alpha = 0.55f), CardShape)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -184,6 +186,7 @@ fun PlayerScreen(session: PlayerSession, pip: PictureInPicture, onPip: () -> Uni
                 ) {
                     Controls(
                         session = session,
+                        brightness = brightness,
                         onClose = onClose,
                         onStep = step,
                         onTouch = { touches++ },
@@ -248,6 +251,7 @@ private fun TapLayer(onTap: () -> Unit, onDoubleTap: (forward: Boolean) -> Unit)
 @Composable
 private fun Controls(
     session: PlayerSession,
+    brightness: PlayerBrightness,
     onClose: () -> Unit,
     onStep: (forward: Boolean) -> Unit,
     onTouch: () -> Unit,
@@ -320,6 +324,12 @@ private fun Controls(
             }
             StepButton(R.drawable.ic_forward, R.string.player_forward, onClick = { onStep(true) })
         }
+        BrightnessBar(
+            brightness = brightness,
+            onTouch = onTouch,
+            onDragging = onDragging,
+            modifier = Modifier.align(Alignment.CenterStart).safeDrawingPadding().padding(start = 8.dp),
+        )
         Timeline(session, onTouch, onDragging)
     }
 }

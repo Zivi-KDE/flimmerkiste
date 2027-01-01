@@ -121,6 +121,8 @@
     <string name="player_time">%1$s von %2$s</string>
     <string name="player_toggle_controls">Bedienung ein- oder ausblenden</string>
     <string name="player_surface">Video</string>
+    <string name="player_brightness">Helligkeit</string>
+    <string name="player_brightness_value">%1$d Prozent</string>
     <string name="player_hint_rewind">− 10 Sekunden</string>
     <string name="player_hint_forward">+ 10 Sekunden</string>
     <plurals name="player_countdown">

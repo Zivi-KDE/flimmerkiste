@@ -236,6 +236,36 @@ def erzwungene_untertitel(film):
     gewaehlt = gewaehlte_spuren(); pruefe(f"Erzwungene Untertitel: Aus bleibt nach dem Sperren {gewaehlt}", "Aus" in gewaehlt)
     tippe("^Schließen$")
 
+def fensterhelligkeit():
+    """Helligkeit, die das Fenster der App verlangt, oder None, wenn die Einstellung des Handys gilt."""
+    werte = re.findall(r"sbrt=([\d.]+)", adb("shell", "dumpsys", "window", "windows"))
+    return float(werte[0]) if werte else None
+
+def helligkeit(film):
+    """Zieht am Regler links. Das darf nur das Fenster betreffen und weder spulen noch die Bedienung schließen."""
+    adb("shell", "am", "force-stop", PAKET); start()
+    reiter("Filme"); tippe(film); tippe("^Von vorn$|^Abspielen$"); warte_ton(); pruefe("Helligkeit: anhalten", halte_an()); vorher, _ = stelle()
+    pruefe("Helligkeit: am Anfang gilt die des Handys", fensterhelligkeit() is None)
+    handy = adb("shell", "settings", "get", "system", "screen_brightness").strip()
+    regler = finde("^Helligkeit$"); pruefe("Helligkeit: Regler ist da", bool(regler))
+    if not regler: return
+    links, oben, rechts, unten = map(int, re.findall(r"\d+", regler["bounds"])); x = (links + rechts) // 2
+    def ziehe(von, bis): adb("shell", "input", "swipe", str(x), str(von), str(x), str(bis), "700"); time.sleep(1); return fensterhelligkeit()
+    hoch, tief = oben + (unten - oben) // 10, unten - (unten - oben) // 10
+    for _ in range(2): hell = ziehe(tief, hoch)
+    bild("16s-hell"); pruefe(f"Helligkeit: nach oben wird es hell ({hell})", hell is not None and hell > 0.9)
+    halb = ziehe(hoch, (hoch + tief) // 2); bild("16t-halb"); pruefe(f"Helligkeit: halb liegt dazwischen ({halb})", halb is not None and 0.1 < halb < 0.7)
+    for _ in range(2): dunkel = ziehe(hoch, tief)
+    pruefe(f"Helligkeit: nach unten wird es dunkel, nicht schwarz ({dunkel})", dunkel is not None and 0 < dunkel < 0.05)
+    nachher, _ = stelle(); pruefe(f"Helligkeit: spult nicht ({vorher} s auf {nachher} s)", vorher == nachher)
+    pruefe("Helligkeit: Einstellung des Handys bleibt", adb("shell", "settings", "get", "system", "screen_brightness").strip() == handy)
+    tippe("^Abspielen$"); warte_ton(); adb("shell", "input", "keyevent", "HOME"); time.sleep(6)
+    pruefe("Helligkeit: kleines Fenster verdunkelt das Handy nicht", ist_klein() and fensterhelligkeit() is None)
+    start(); tippe("^Fortfahren$"); time.sleep(3); wieder = fensterhelligkeit()
+    pruefe(f"Helligkeit: gilt im großen Player wieder ({wieder})", wieder is not None and wieder < 0.05)
+    adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+    pruefe("Helligkeit: nach dem Player gilt die des Handys", fensterhelligkeit() is None)
+
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c"); start()
 pruefe("Willkommen erscheint", warte("Willkommen")); bild("01-willkommen")
@@ -305,6 +335,7 @@ kleines_fenster("Steinmeer")
 sperren_im_player("Kupferwald")
 sperren_im_kleinen_fenster("Glasbucht")
 erzwungene_untertitel("Moorbahn")
+helligkeit("Steinmeer")
 adb("shell", "am", "force-stop", PAKET); start()
 reiter("Filme"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()

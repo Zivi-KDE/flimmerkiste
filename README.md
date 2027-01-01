@@ -17,6 +17,7 @@ zeigt sie mit Titelbildern an und merkt sich, wo du aufgehört hast. Sie läuft 
 - Tonspuren und Untertitel zum Umschalten, auch aus `.srt`-Dateien
 - Titelbilder und Beschreibungen von TMDB mit eigenem Schlüssel, sonst Standbilder aus den Videos
 - Suche und automatisches Einlesen neuer Dateien
+- Helligkeit direkt im Player am linken Rand einstellen, das Handy selbst bleibt unverändert
 - Keine Werbung, keine Statistik, kein Benutzerkonto
 
 ## Installation
