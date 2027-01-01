@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +72,13 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             FolderSection(container, current)
             PlaybackSection(container, current)
             TmdbSection(container, current)
+            val context = LocalContext.current
+            val version = remember(context) { appVersion(context) }
+            Text(
+                text = stringResource(R.string.app_version, stringResource(R.string.app_name), version),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

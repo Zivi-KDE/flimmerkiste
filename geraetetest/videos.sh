@@ -26,6 +26,13 @@ ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -movflags "$STUECKE+dash" 
 ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 \
   -hls_fmp4_init_filename init.mp4 -hls_segment_filename "$T/teil%03d.m4s" "$T/liste.m3u8"
 cat "$T/init.mp4" "$T"/teil*.m4s > "$F/Das Steinmeer (2013).mp4"
+# Zwei Dateien mit falscher Endung, die der Player für nicht springbar hält.
+# MPEG-TS mit 3 MB Resten am Ende: Dort sucht Media3 vergeblich nach einer Zeitmarke.
+ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f mpegts "$F/Die Sternwarte (2012).mp4"
+head -c 3000000 /dev/zero >> "$F/Die Sternwarte (2012).mp4"
+# MKV mit leerem Verzeichnis
+ffmpeg -loglevel error -y -i "$T/vorlage.mp4" -c copy -f matroska "$F/Das Salzlager (2011).mp4"
+python3 "$(dirname "$0")/leere_cues.py" "$F/Das Salzlager (2011).mp4"
 v "$S/Staffel 1/Hafenlichter.S01E01.Ankunft.mkv" 25
 v "$S/Staffel 1/Hafenlichter.S01E02.mkv" 25
 v "$S/Staffel 2/Hafenlichter.S02E01.mkv" 25

@@ -29,11 +29,13 @@ class SeekIndex(val timesUs: LongArray, val positions: LongArray, val durationUs
  * Gelesen wird nur an gleichmäßig verteilten Stellen. Dort wird nach dem Anfang eines Clusters gesucht.
  *
  * @param places Anzahl der Stellen, an denen gesucht wird
+ * @param isForced beachtet vorhandene Cues nicht. Für Dateien, deren Cues leer oder ohne Dauer nutzlos sind.
  * @param shouldStop beendet die Suche vorzeitig. Was bis dahin gefunden wurde, zählt trotzdem.
  */
 class MatroskaIndexer(
     private val source: ByteSource,
     private val places: Int = DEFAULT_PLACES,
+    private val isForced: Boolean = false,
     private val shouldStop: () -> Boolean = { false },
 ) {
     /** [length] ist bei unbekannter Länge [UNKNOWN]. */
@@ -49,7 +51,7 @@ class MatroskaIndexer(
     /** Liefert null, wenn es keine MKV-Datei ist, Cues vorhanden sind oder sich zu wenig finden lässt. */
     fun build(): SeekIndex? {
         val layout = readLayout() ?: return null
-        if (layout.hasCues) return null
+        if (layout.hasCues && !isForced) return null
         val first = parseCluster(layout.firstCluster, layout.scale) ?: return null
         val last = findLastCluster(layout)
 

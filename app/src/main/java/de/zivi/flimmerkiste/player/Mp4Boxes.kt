@@ -1,5 +1,26 @@
 package de.zivi.flimmerkiste.player
 
+/** Holt gleich ein größeres Stück, denn die Kopfdaten einer MP4-Datei liegen dicht beieinander. */
+internal class WindowSource(private val source: ByteSource) : ByteSource {
+    override val size: Long = source.size
+    private var start = 0L
+    private var data = ByteArray(0)
+
+    override fun read(position: Long, count: Int): ByteArray {
+        if (position < start || position + count > start + data.size) {
+            data = source.read(position, maxOf(count, WINDOW))
+            start = position
+        }
+        val offset = (position - start).toInt()
+        return data.copyOfRange(offset, minOf(offset + count, data.size))
+    }
+
+    private companion object {
+        /** Darin liegen die Kopfdaten eines üblichen Stücks samt dem Anfang der nächsten Box. */
+        const val WINDOW = 16 * 1024
+    }
+}
+
 /**
  * Liest den Aufbau von MP4-Dateien, die in Stücken geschrieben wurden (fragmentiertes MP4).
  *

@@ -101,11 +101,25 @@ def stelle():
     zeiten = [sekunden(z) for z in zeitangaben()]
     return (zeiten + [0, 0])[:2]
 
-def springt(film, name, dauer, bildname):
+def technische_angaben(name, erwartet, bildname):
+    """Öffnet bei angehaltenem Player den Dialog mit den Spuren, blättert ans Ende und sucht die Angaben."""
+    tippe("^Tonspur und Untertitel$"); texte = set()
+    for _ in range(6):
+        texte |= {k["text"] for k in knoten() if k.get("text")}
+        adb("shell", "input", "swipe", "1200", "650", "1200", "350", "400"); time.sleep(1)
+    bild(bildname)
+    for muster in erwartet: pruefe(f"{name}: Angaben nennen {muster}", any(re.search(muster, t) for t in texte))
+    pruefe(f"{name}: Angaben lassen sich kopieren", tippe("^Kopieren$", 6, False) and warte("^Kopiert$", 5))
+    tippe("^Schließen$")
+
+def springt(film, name, dauer, bildname, angaben=()):
     """Prüft Knöpfe, Zeitleiste, Dauer und Fortsetzen an einer Datei mit bekannter Dauer in Sekunden."""
     adb("shell", "am", "force-stop", PAKET); start()
     reiter("Filme"); tippe(film); tippe("^Abspielen$"); warte_ton()
     pruefe(f"{name}: lässt sich anhalten", halte_an())
+    # Sucht die App die Sprungstellen erst jetzt, öffnet sie die Datei danach neu. Angehalten muss sie bleiben.
+    time.sleep(5); pruefe(f"{name}: bleibt angehalten", bool(finde("^Abspielen$")))
+    if angaben: technische_angaben(name, angaben, bildname + "-angaben")
     vorher, gesamt = stelle()
     pruefe(f"{name}: Dauer stimmt ({gesamt} s)", abs(gesamt - dauer) <= 2)
     for _ in range(3): tippe("^10 Sekunden vor$")
@@ -123,7 +137,7 @@ def springt(film, name, dauer, bildname):
     tippe("^Abspielen$"); ton = warte_ton(); time.sleep(6); halte_an(); weiter, _ = stelle()
     pruefe(f"{name}: läuft danach weiter ({gezogen} s auf {weiter} s)", ton and weiter >= gezogen + 3)
     adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
-    adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); warte_ton(); halte_an(); wieder, _ = stelle()
+    adb("shell", "am", "force-stop", PAKET); start(); tippe("^Fortfahren$"); warte_ton(); time.sleep(5); halte_an(); wieder, _ = stelle()
     # Der Player beginnt zwei Sekunden vor der alten Stelle.
     pruefe(f"{name}: setzt fort ({wieder} s)", wieder >= weiter - 4)
 
@@ -187,6 +201,9 @@ pruefe(f"MP4 in Stücken zeigt eine Dauer {zeiten}", len(zeiten) > 1 and sekunde
 springt("Glasbucht", "MP4 ohne Tabelle", 300, "16d-ohne-tabelle")
 springt("Kupferwald", "MP4 mit Tabelle je Stück", 300, "16e-tabelle-je-stueck")
 springt("Steinmeer", "MP4 aus HLS-Stücken", 300, "16f-hls-stuecke")
+# Falsche Endung, und der Player hält beide für nicht springbar. Die App baut den Index erst nach dem Start.
+springt("Sternwarte", "TS mit Resten am Ende", 300, "16g-ts", ["Format: MPEG-TS", "Springen: ja, erzwungener Index", "Erste Bytes: 47 "])
+springt("Salzlager", "MKV mit leeren Cues", 300, "16h-leere-cues", ["Format: MKV", "Springen: ja, erzwungener Index"])
 adb("shell", "am", "force-stop", PAKET); start()
 reiter("Filme"); tippe("Kaputte Datei"); tippe("^Abspielen$"); pruefe("Verständliche Meldung bei kaputter Datei", warte("nicht lesbar|nicht möglich", 15)); bild("17-kaputt")
 adb("shell", "am", "force-stop", PAKET); start()
@@ -194,6 +211,8 @@ tippe("^Suche$"); tippe("Titel suchen", 6, False); adb("shell", "input", "text",
 pruefe("Suche findet", bool(finde("Mondfahrt"))); bild("18-suche"); adb("shell", "input", "keyevent", "BACK")
 adb("shell", "am", "force-stop", PAKET); start(); tippe("Einstellungen"); pruefe("Einstellungen mit TMDB-Hinweis", warte("Wiedergabe", 8)); bild("19-einstellungen")
 adb("shell", "rm", "/sdcard/Movies/Flimmer/Filme/Kaputte*"); tippe("neu einlesen", 8, False); time.sleep(4)
+for _ in range(3): adb("shell", "input", "swipe", "540", "1800", "540", "600", "300"); time.sleep(1)
+pruefe("Versionsnummer in den Einstellungen", warte(r"^Flimmerkiste 1\.0\.\d+$", 8)); bild("19b-version")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(1); reiter("Filme"); pruefe("Gelöschte Datei verschwindet", not finde("Kaputte"))
 log = adb("logcat", "-d", "-b", "crash"); pruefe("Kein Absturz", PAKET not in log); print(log[-3500:] if PAKET in log else "")
 for n in sorted(os.listdir("bilder")):

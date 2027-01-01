@@ -13,14 +13,25 @@ import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.ts.TsExtractor
 
 /**
- * Liefert die üblichen Extraktoren von Media3. Die für MKV, WebM und MP4 in Stücken bekommen die Sprungstellen
- * aus [index].
+ * So weit sucht Media3 in TS-Dateien an Anfang und Ende nach Zeitmarken. Die Vorgabe von gut 100 KB reicht bei
+ * hoher Datenrate, Füllpaketen oder Resten am Ende nicht.
+ */
+private const val TS_SEARCH_BYTES = 11_000 * 188
+
+/** Die üblichen Extraktoren von Media3, so eingestellt wie überall in der App. */
+fun defaultExtractors(): DefaultExtractorsFactory =
+    DefaultExtractorsFactory().setTsExtractorTimestampSearchBytes(TS_SEARCH_BYTES)
+
+/**
+ * Liefert die üblichen Extraktoren von Media3. Die für MKV, WebM, MPEG-TS und MP4 in Stücken bekommen die
+ * Sprungstellen aus [index].
  */
 class IndexedExtractorsFactory(private val index: SeekIndex) : ExtractorsFactory {
     // Mit eigenem Index gibt es keine brauchbaren Cues. Ein Verweis ins Leere soll nicht stören.
-    private val extractors = DefaultExtractorsFactory()
+    private val extractors = defaultExtractors()
         .setMatroskaExtractorFlags(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
 
     override fun createExtractors(): Array<Extractor> = wrap(extractors.createExtractors())
@@ -32,7 +43,7 @@ class IndexedExtractorsFactory(private val index: SeekIndex) : ExtractorsFactory
         Array(originals.size) { position ->
             val original = originals[position]
             when (original.getUnderlyingImplementation()) {
-                is MatroskaExtractor -> IndexedExtractor(original, ::matroskaSeekMap)
+                is MatroskaExtractor, is TsExtractor -> IndexedExtractor(original, ::replaceUnseekable)
                 // Die Tabelle vor einem Stück kennt nur dieses Stück. Sie ist springbar, aber viel zu kurz.
                 // Deshalb zählt hier keine der gemeldeten Angaben, auch keine spätere.
                 is FragmentedMp4Extractor -> IndexedExtractor(original) { mp4SeekMap }
@@ -43,7 +54,7 @@ class IndexedExtractorsFactory(private val index: SeekIndex) : ExtractorsFactory
     private val mp4SeekMap = IndexedSeekMap(index, index.durationUs ?: C.TIME_UNSET)
 
     /** Ersetzt nur eine nicht springbare SeekMap. */
-    private fun matroskaSeekMap(original: SeekMap): SeekMap {
+    private fun replaceUnseekable(original: SeekMap): SeekMap {
         if (original.isSeekable()) return original
         // Fehlt die Dauer in der Datei, ist die Angabe negativ oder 0. Dann zählt die geschätzte.
         val stated = original.getDurationUs()

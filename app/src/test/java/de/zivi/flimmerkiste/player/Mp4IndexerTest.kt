@@ -55,8 +55,8 @@ class Mp4IndexerTest : Mp4TestBytes() {
 
     private fun index(data: ByteArray): SeekIndex? = Mp4Indexer(Bytes(data)).build()
 
-    private fun check(video: Video) {
-        val index = index(video.data)!!
+    private fun check(video: Video, isForced: Boolean = false) {
+        val index = Mp4Indexer(Bytes(video.data), isForced).build()!!
         assertArrayEquals(video.fragments, index.positions)
         assertArrayEquals(longArrayOf(0, 5_000_000, 10_000_000), index.timesUs)
         assertEquals(15_000_000L, index.durationUs)
@@ -122,6 +122,23 @@ class Mp4IndexerTest : Mp4TestBytes() {
         assertNull(index(video(parts + mfra()).data))
         // Steht dahinter noch etwas, findet sie erst der Durchlauf.
         assertNull(index(video(parts + mfra() + box("free", ByteArray(30))).data))
+    }
+
+    @Test
+    fun `erzwungen zählt eine unpassende Tabelle nicht`() {
+        val parts = listOf(0L, 5_000L, 10_000L).flatMap { listOf(both(it), media) }
+        // Die Tabelle am Ende nennt eine Spur, die es nicht gibt.
+        val foreign = box("tfra", int(0), int(99), int(0), int(0))
+        val table = box("mfra", foreign, box("mfro", int(0), int(foreign.size + 24L)))
+        val atEnd = video(parts + table)
+        assertNull(index(atEnd.data))
+        check(atEnd, isForced = true)
+        // Ebenso eine am Anfang, die angeblich alles abdeckt.
+        val sizes = LongArray(3) { parts[it * 2].size + media.size.toLong() }
+        check(video(listOf(sidx(0, *sizes)) + parts), isForced = true)
+        // Ohne Stücke gibt es auch erzwungen nichts.
+        val plain = start + box("moov", track(1, 1_000)) + media
+        assertNull(Mp4Indexer(Bytes(plain), isForced = true).build())
     }
 
     @Test

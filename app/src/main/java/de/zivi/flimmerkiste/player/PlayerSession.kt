@@ -20,7 +20,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.exoplayer.source.MediaSource
 import de.zivi.flimmerkiste.AppContainer
 import de.zivi.flimmerkiste.R
 import de.zivi.flimmerkiste.data.Episode
@@ -29,7 +29,9 @@ import de.zivi.flimmerkiste.data.TitleView
 import de.zivi.flimmerkiste.data.VideoFile
 import de.zivi.flimmerkiste.data.VideoProbe
 import de.zivi.flimmerkiste.data.WatchLogic
+import de.zivi.flimmerkiste.ui.appVersion
 import de.zivi.flimmerkiste.ui.episodeCode
+import de.zivi.flimmerkiste.ui.formatTime
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -116,6 +118,28 @@ class PlayerSession(
     private var durationJob: Job? = null
     private var noticeJob: Job? = null
 
+    /** Eigene Sprungstellen der offenen Datei, falls der Player ohne sie nicht auskommt. */
+    private var found: FoundIndex? = null
+    private var subtitles: List<MediaItem.SubtitleConfiguration> = emptyList()
+
+    /** Je geöffneter Datei gibt es höchstens eine Suche. */
+    private var hasSearched = false
+    private var isSearching = false
+    private var searchJob: Job? = null
+
+    /** Sprünge, um die jemand während der Suche gebeten hat. */
+    private val pendingSeek = PendingSeek()
+
+    /** Von Hand gewählte Spuren als Platz in der Liste. Nach dem Neuöffnen werden sie wieder gewählt. */
+    private var chosenAudio: Int? = null
+    private var chosenText: Int? = null
+    private var restoresTracks = false
+
+    /** Woher [durationMs] kommt, wenn der Player keine Dauer kennt. */
+    private var durationSource: Int? = null
+    private var fileFacts: FileFacts? = null
+    private var factsJob: Job? = null
+
     fun onStart() {
         if (player != null) return
         val exoPlayer = ExoPlayer.Builder(
@@ -172,6 +196,8 @@ class PlayerSession(
         tickJob?.cancel()
         loadJob?.cancel()
         durationJob?.cancel()
+        factsJob?.cancel()
+        cancelSearch()
         hideNotice()
         isOpened = false
         isPlaying = false
@@ -183,7 +209,16 @@ class PlayerSession(
     private suspend fun open(file: VideoFile) {
         cancelCountdown()
         durationJob?.cancel()
+        factsJob?.cancel()
+        cancelSearch()
         hideNotice()
+        hasSearched = false
+        found = null
+        chosenAudio = null
+        chosenText = null
+        restoresTracks = false
+        durationSource = null
+        fileFacts = null
         isOpened = false
         wasReady = false
         isBuffering = true
@@ -202,7 +237,7 @@ class PlayerSession(
         positionMs = start
         durationMs = saved?.durationMs ?: 0L
 
-        val subtitles = subtitleCache.prepare(file.subtitles).map { prepared ->
+        subtitles = subtitleCache.prepare(file.subtitles).map { prepared ->
             MediaItem.SubtitleConfiguration.Builder(prepared.uri)
                 .setMimeType(MimeTypes.APPLICATION_SUBRIP)
                 .setLanguage(prepared.source.language)
@@ -210,22 +245,80 @@ class PlayerSession(
                 .build()
         }
         // Nur Dateien ohne brauchbares Verzeichnis bekommen eigene Sprungstellen. Alles andere läuft wie gewohnt.
-        val index = container.seekIndexes.get(file)
-        val extractors = if (index == null) DefaultExtractorsFactory() else IndexedExtractorsFactory(index)
+        found = container.seekIndexes.get(file)
         val exoPlayer = player ?: return
         // Eine Auswahl von Hand gilt nur für die eine Datei. Die bevorzugte Sprache bleibt bestehen.
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .build()
+        exoPlayer.setMediaSource(mediaSource(file), start)
+        exoPlayer.playWhenReady = playWhenOpened
+        playWhenOpened = true
+        exoPlayer.prepare()
+    }
+
+    private fun mediaSource(file: VideoFile): MediaSource {
         val mediaItem = MediaItem.Builder()
             .setUri(Uri.parse(file.uri))
             .setSubtitleConfigurations(subtitles)
             .build()
-        exoPlayer.setMediaSource(DefaultMediaSourceFactory(context, extractors).createMediaSource(mediaItem), start)
-        exoPlayer.playWhenReady = playWhenOpened
-        playWhenOpened = true
+        val own = found
+        val factory = if (own == null) {
+            DefaultMediaSourceFactory(context, defaultExtractors())
+        } else {
+            DefaultMediaSourceFactory(context, IndexedExtractorsFactory(own.index))
+        }
+        return factory.createMediaSource(mediaItem)
+    }
+
+    // Nachträglich springbar machen
+
+    /** Der Player hält die Datei für nicht springbar. Dann baut die App die Sprungstellen selbst. */
+    private fun searchIndex(file: VideoFile) {
+        hasSearched = true
+        isSearching = true
+        if (savedPositionMs > 0) showNotice(R.string.player_searching, stays = true)
+        searchJob = scope.launch {
+            val result = container.seekIndexes.force(file)
+            isSearching = false
+            if (result != null) {
+                found = result
+                reopen(file)
+                return@launch
+            }
+            if (savedPositionMs > 0 || !pendingSeek.isEmpty) showNotice(R.string.player_no_seeking)
+            pendingSeek.clear()
+        }
+    }
+
+    private fun cancelSearch() {
+        searchJob?.cancel()
+        isSearching = false
+        pendingSeek.clear()
+        if (notice == R.string.player_searching) hideNotice()
+    }
+
+    /** Öffnet die laufende Datei neu, damit [found] gilt. Ob sie spielt oder steht, bleibt dabei gleich. */
+    private fun reopen(file: VideoFile) {
+        val exoPlayer = player ?: return
+        save()
+        val position = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val base = WatchLogic.positionAfterReopening(savedPositionMs, position, RESUME_REWIND_MS)
+        val knownDuration = found?.index?.durationUs?.let { it / 1000 } ?: durationMs.takeIf { it > 0 }
+        val start = pendingSeek.resolve(base, knownDuration)
+        pendingSeek.clear()
+        hideNotice()
+        // Bleibt die Datei wider Erwarten nicht springbar, darf der Neustart von vorn nichts überschreiben.
+        savedPositionMs = maxOf(savedPositionMs, position)
+        isOpened = false
+        wasReady = false
+        restoresTracks = true
+        exoPlayer.stop()
+        exoPlayer.setMediaSource(mediaSource(file), start)
         exoPlayer.prepare()
+        isBuffering = true
+        positionMs = start
     }
 
     private fun updateHeadings(file: VideoFile) {
@@ -265,12 +358,22 @@ class PlayerSession(
 
     fun seekBy(offsetMs: Long) {
         val exoPlayer = player ?: return
+        if (isSearching) {
+            pendingSeek.add(offsetMs)
+            showNotice(R.string.player_searching, stays = true)
+            return
+        }
         seekTo(exoPlayer.currentPosition + offsetMs)
     }
 
     fun seekTo(targetMs: Long) {
         val exoPlayer = player ?: return
         cancelCountdown()
+        if (isSearching) {
+            pendingSeek.set(targetMs)
+            showNotice(R.string.player_searching, stays = true)
+            return
+        }
         if (isOpened && !exoPlayer.isCurrentMediaItemSeekable) {
             // Der Player würde sonst an den Anfang zurückfallen.
             showNotice(R.string.player_no_seeking)
@@ -281,9 +384,11 @@ class PlayerSession(
         updatePosition()
     }
 
-    private fun showNotice(text: Int) {
+    /** @param stays lässt den Hinweis stehen, bis ihn etwas anderes ablöst */
+    private fun showNotice(text: Int, stays: Boolean = false) {
         noticeJob?.cancel()
         notice = text
+        if (stays) return
         noticeJob = scope.launch {
             delay(NOTICE_MS)
             notice = null
@@ -299,6 +404,7 @@ class PlayerSession(
         val upcoming = next ?: return
         save()
         cancelCountdown()
+        cancelSearch()
         // Ganz anhalten: So kann die alte Datei keine Position mehr melden, während die neue vorbereitet wird.
         player?.stop()
         isOpened = false
@@ -319,10 +425,14 @@ class PlayerSession(
         player?.play()
     }
 
-    fun selectAudio(option: TrackOption) = select(option, C.TRACK_TYPE_AUDIO)
+    fun selectAudio(option: TrackOption) {
+        chosenAudio = audioTracks.indexOf(option)
+        select(option, C.TRACK_TYPE_AUDIO)
+    }
 
     /** null schaltet die Untertitel aus. */
     fun selectText(option: TrackOption?) {
+        chosenText = option?.let { textTracks.indexOf(it) }
         if (option != null) {
             select(option, C.TRACK_TYPE_TEXT)
             return
@@ -332,6 +442,15 @@ class PlayerSession(
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
+    }
+
+    /** Nach dem Neuöffnen gelten die Spuren als neue. Die Auswahl von Hand wird deshalb wiederholt. */
+    private fun restoreTracks() {
+        restoresTracks = false
+        val audio = chosenAudio?.let { audioTracks.getOrNull(it) }
+        val text = chosenText?.let { textTracks.getOrNull(it) }
+        if (audio != null && !audio.selected) select(audio, C.TRACK_TYPE_AUDIO)
+        if (text != null && !text.selected) select(text, C.TRACK_TYPE_TEXT)
     }
 
     private fun select(option: TrackOption, type: Int) {
@@ -362,22 +481,27 @@ class PlayerSession(
     private fun playerDuration(exoPlayer: ExoPlayer): Long? =
         exoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 }
 
-    /** Läuft einmal je geöffneter Datei, sobald das erste Bild bereitsteht. */
+    /** Läuft nach jedem Öffnen und Neuöffnen einmal, sobald das erste Bild bereitsteht. */
     private fun onFirstReady() {
         val exoPlayer = player ?: return
         val file = current ?: return
-        if (savedPositionMs > 0 && !exoPlayer.isCurrentMediaItemSeekable) showNotice(R.string.player_no_seeking)
+        if (!exoPlayer.isCurrentMediaItemSeekable) {
+            if (found == null && !hasSearched) {
+                searchIndex(file)
+            } else if (savedPositionMs > 0) {
+                showNotice(R.string.player_no_seeking)
+            }
+        }
         // Mit eigenen Sprungstellen ist die Dauer meist schon dabei.
-        if (playerDuration(exoPlayer) != null) return
-        durationJob?.cancel()
+        if (playerDuration(exoPlayer) != null || durationSource != null || durationJob?.isActive == true) return
         durationJob = scope.launch {
             val uri = Uri.parse(file.uri)
             // Bei MP4 in Stücken nennt Android keine brauchbare Dauer. Deshalb zählt zuerst die eigene Rechnung.
             // Für alle anderen Dateien liefert sie schnell null.
-            val measured = context.contentResolver.fragmentedMp4DurationMs(uri)
-                ?: VideoProbe.durationMs(context, uri)
-                ?: return@launch
+            val calculated = context.contentResolver.fragmentedMp4DurationMs(uri)
+            val measured = calculated ?: VideoProbe.durationMs(context, uri) ?: return@launch
             val running = player ?: return@launch
+            durationSource = if (calculated != null) R.string.tech_from_boxes else R.string.tech_from_android
             if (playerDuration(running) == null) durationMs = measured
         }
     }
@@ -396,6 +520,7 @@ class PlayerSession(
 
     private fun onEnded() {
         val file = current ?: return
+        cancelSearch()
         if (!isOpened) return
         container.scope.launch { container.progress.setWatched(listOf(file), true) }
         // Danach darf ein verspätetes Speichern den Eintrag nicht mehr ändern.
@@ -441,16 +566,137 @@ class PlayerSession(
         override fun onTracksChanged(tracks: Tracks) {
             audioTracks = options(tracks, C.TRACK_TYPE_AUDIO)
             textTracks = options(tracks, C.TRACK_TYPE_TEXT)
+            if (restoresTracks && !tracks.isEmpty) restoreTracks()
             checkFormats(tracks)
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val file = current
+            if (file != null && found?.isForced == true && isParsingError(error)) {
+                // Der erzwungene Index passt nicht zur Datei. Ohne ihn lief sie, nur eben ohne Springen.
+                container.seekIndexes.reject(file)
+                found = null
+                hasSearched = true
+                reopen(file)
+                return
+            }
+            cancelSearch()
             isBuffering = false
             reportError(error)
         }
     }
 
+    // Technische Angaben
+
+    /** Liest Format und Aufbau der Datei, falls das noch nicht geschehen ist. */
+    fun loadFacts() {
+        val file = current ?: return
+        if (fileFacts != null || factsJob?.isActive == true) return
+        factsJob = scope.launch { fileFacts = context.contentResolver.fileFacts(Uri.parse(file.uri)) }
+    }
+
+    /**
+     * Angaben für die Fehlersuche, eine je Zeile. Name, Pfad und Titel kommen darin nicht vor, auch keine
+     * Bezeichnungen von Spuren: Sie stammen aus der Datei und können den Titel enthalten.
+     */
+    fun technicalLines(): List<String> {
+        val facts = fileFacts
+        val pending = context.getString(R.string.tech_pending)
+        return buildList {
+            add(technicalLine(R.string.tech_version, appVersion(context)))
+            add(technicalLine(R.string.tech_format, facts?.let { context.getString(kindName(it.kind)) } ?: pending))
+            add(technicalLine(R.string.tech_head, facts?.head ?: pending))
+            add(technicalLine(R.string.tech_size, facts?.let { sizeText(it.size) } ?: pending))
+            add(technicalLine(R.string.tech_duration, durationText()))
+            add(technicalLine(R.string.tech_seeking, seekingText(facts)))
+            add(technicalLine(R.string.tech_video, videoText()))
+            add(technicalLine(R.string.tech_audio, audioText()))
+            facts?.boxes?.let { boxes ->
+                val text = if (boxes.isComplete) R.string.tech_box_counts else R.string.tech_box_counts_partial
+                add(technicalLine(R.string.tech_boxes, context.getString(text, boxes.moof, boxes.sidx, boxes.mfra)))
+            }
+        }
+    }
+
+    private fun technicalLine(label: Int, value: String): String =
+        context.getString(R.string.tech_line, context.getString(label), value)
+
+    private fun sizeText(bytes: Long): String =
+        context.getString(R.string.tech_bytes, String.format(Locale.GERMAN, "%.2f", bytes / 1e9), bytes)
+
+    private fun durationText(): String {
+        val fromPlayer = player?.takeIf { isOpened }?.let { playerDuration(it) }
+        val shown = fromPlayer ?: durationMs
+        if (shown <= 0) return context.getString(R.string.tech_unknown)
+        val fromIndex = found?.index?.durationUs
+        val source = when {
+            fromPlayer != null && fromIndex != null && fromIndex / 1000 == fromPlayer -> R.string.tech_from_index
+            fromPlayer != null -> R.string.tech_from_player
+            else -> durationSource ?: R.string.tech_from_progress
+        }
+        return context.getString(R.string.tech_value_source, formatTime(shown), context.getString(source))
+    }
+
+    private fun seekingText(facts: FileFacts?): String {
+        val exoPlayer = player
+        val own = found
+        return when {
+            isSearching -> context.getString(R.string.tech_seek_searching)
+            exoPlayer == null || !wasReady -> context.getString(R.string.tech_pending)
+            exoPlayer.isCurrentMediaItemSeekable -> when {
+                own == null -> context.getString(R.string.tech_seek_player)
+                own.isForced -> context.getString(R.string.tech_seek_forced, own.index.size)
+                else -> context.getString(R.string.tech_seek_index, own.index.size)
+            }
+            facts == null -> context.getString(R.string.tech_seek_none)
+            facts.kind in INDEXED_KINDS -> context.getString(R.string.tech_seek_nothing_found)
+            else -> context.getString(R.string.tech_seek_unsupported)
+        }
+    }
+
+    private fun kindName(kind: ContainerKind): Int = when (kind) {
+        ContainerKind.MP4 -> R.string.tech_kind_mp4
+        ContainerKind.FRAGMENTED_MP4 -> R.string.tech_kind_fragmented
+        ContainerKind.MATROSKA -> R.string.tech_kind_mkv
+        ContainerKind.MPEG_TS -> R.string.tech_kind_ts
+        ContainerKind.FLV -> R.string.tech_kind_flv
+        ContainerKind.AVI -> R.string.tech_kind_avi
+        ContainerKind.UNKNOWN -> R.string.tech_unknown
+    }
+
+    /** Die gewählte Spur, sonst die erste. */
+    private fun formatOf(type: Int): Format? {
+        val groups = player?.currentTracks?.groups.orEmpty().filter { it.type == type && it.length > 0 }
+        for (group in groups) {
+            for (index in 0 until group.length) if (group.isTrackSelected(index)) return group.getTrackFormat(index)
+        }
+        return groups.firstOrNull()?.getTrackFormat(0)
+    }
+
+    private fun videoText(): String {
+        val format = formatOf(C.TRACK_TYPE_VIDEO) ?: return context.getString(R.string.tech_none)
+        return listOfNotNull(
+            codecName(format.sampleMimeType),
+            format.codecs,
+            if (format.width > 0 && format.height > 0) "${format.width} × ${format.height}" else null,
+        ).joinToString(" · ")
+    }
+
+    private fun audioText(): String {
+        val format = formatOf(C.TRACK_TYPE_AUDIO) ?: return context.getString(R.string.tech_none)
+        return listOfNotNull(
+            codecName(format.sampleMimeType),
+            format.codecs,
+            if (format.channelCount > 0) context.getString(R.string.tech_channels, format.channelCount) else null,
+            if (format.sampleRate > 0) context.getString(R.string.tech_sample_rate, format.sampleRate) else null,
+        ).joinToString(" · ")
+    }
+
     // Meldungen
+
+    private fun isParsingError(error: PlaybackException): Boolean =
+        error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
 
     private fun checkFormats(tracks: Tracks) {
         if (tracks.isEmpty) return
@@ -604,5 +850,9 @@ class PlayerSession(
         private const val RESUME_REWIND_MS = 2_000L
         private const val COUNTDOWN_SECONDS = 10
         private const val NOTICE_MS = 4_000L
+
+        /** Formate, für die die App selbst Sprungstellen bauen kann. */
+        private val INDEXED_KINDS =
+            setOf(ContainerKind.FRAGMENTED_MP4, ContainerKind.MATROSKA, ContainerKind.MPEG_TS)
     }
 }

@@ -31,6 +31,12 @@ internal suspend fun ContentResolver.fragmentedMp4DurationMs(uri: Uri): Long? = 
     }
 }
 
+/** Format und Aufbau einer Datei für die technischen Angaben. Liefert null, wenn sie sich nicht öffnen lässt. */
+internal suspend fun ContentResolver.fileFacts(uri: Uri): FileFacts? = withContext(Dispatchers.IO) {
+    val deadline = System.nanoTime() + MAX_DURATION_NANOS
+    readSource(uri) { source -> FileInspector(source) { !isActive || System.nanoTime() > deadline }.inspect() }
+}
+
 private class ChannelSource(private val channel: FileChannel) : ByteSource {
     override val size: Long = channel.size()
 

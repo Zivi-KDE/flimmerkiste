@@ -15,7 +15,7 @@ ist für die Öffentlichkeit gedacht: Nichts Privates in Code, Tests, Bilder ode
   für Pull Requests benutzen.
 
 Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`) läuft nur auf Knopfdruck unter Actions, dauert
-etwa 20 bis 30 Minuten und benutzt selbst erzeugte Testvideos.
+etwa 25 bis 35 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
 
@@ -35,6 +35,9 @@ etwa 20 bis 30 Minuten und benutzt selbst erzeugte Testvideos.
 | `player/Mp4Indexer.kt` | Sprungstellen und Dauer für MP4 in Stücken ohne brauchbare Tabelle. Reines Kotlin |
 | `player/Mp4DurationReader.kt` | Dauer von MP4 in Stücken, falls sie sonst keiner kennt. Reines Kotlin |
 | `player/Mp4Boxes.kt` | Gemeinsamer Box-Code der beiden MP4-Klassen |
+| `player/TsIndexer.kt` | Sprungstellen für MPEG-TS aus den Zeitmarken (PCR). Reines Kotlin |
+| `player/PendingSeek.kt` | Merkt sich Sprünge, während die Sprungstellen gesucht werden. Reines Kotlin |
+| `player/FileInspector.kt` | Echtes Format und Aufbau einer Datei für die technischen Angaben. Reines Kotlin |
 | `player/IndexedExtractors.kt`, `SeekIndexCache.kt` | Reichen die Sprungstellen an Media3 weiter |
 | `player/FileSource.kt` | Liest Videodateien stückweise für diese Kotlin-Klassen |
 | `ui/` | Bildschirme in Compose. `Navigation.kt` hält einen einfachen Stapel von Routen |
@@ -58,6 +61,12 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
 - Die App lädt keine Videos aus dem Internet und bindet keine Webseiten an. Auch Texte und README nennen keine Bezugsquellen.
 - Eine geschätzte Dauer darf nie zu kurz sein, sonst gilt ein Film zu früh als gesehen. Im Zweifel bleibt sie unbekannt.
 - Steht in einer MP4-Datei eine Tabelle (`sidx`) vor jedem Stück, meldet Media3 eine springbare, aber viel zu kurze SeekMap.
-  Mit eigenem Index ersetzt `IndexedExtractorsFactory` bei MP4 deshalb jede gemeldete SeekMap, bei MKV nur nicht springbare.
+  Mit eigenem Index ersetzt `IndexedExtractorsFactory` bei MP4 deshalb jede gemeldete SeekMap, bei MKV und TS nur nicht
+  springbare.
+- Meldet der Player eine Datei beim ersten `STATE_READY` als nicht springbar, baut `PlayerSession` über `SeekIndexCache.force` einen
+  Index, der vorhandene Tabellen nicht beachtet, und öffnet die Datei damit neu. Höchstens einmal je geöffneter Datei. Die Meldung
+  „lässt kein Springen zu“ kommt erst, wenn auch das gescheitert ist.
+- `DefaultExtractorsFactory` nie direkt erzeugen, sondern über `defaultExtractors()`. Dort steht die größere Suchweite für TS.
+- Die technischen Angaben im Player enthalten nie Dateiname, Pfad, Titel oder Spurnamen und werden nicht gesendet.
 - Die Startseite zeigt nur Weiterschauen, Serien und Filme. Genres werden nirgends angezeigt und nicht gespeichert.
 - `removeLast()`, `removeFirst()` und `reversed()` auf veränderbaren Listen meiden. Sie stürzen auf älteren Android-Versionen ab.
