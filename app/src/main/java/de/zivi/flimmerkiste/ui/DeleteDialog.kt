@@ -32,6 +32,7 @@ import de.zivi.flimmerkiste.AppContainer
 import de.zivi.flimmerkiste.R
 import de.zivi.flimmerkiste.data.DeleteRules
 import de.zivi.flimmerkiste.data.VideoFile
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Fragt vor dem endgültigen Löschen nach. Fehlt die Erlaubnis von Android, holt der Dialog sie vorher ein. */
@@ -98,7 +99,8 @@ fun DeleteDialog(
                     ),
                     onClick = {
                         isBusy = true
-                        scope.launch {
+                        // Mit der letzten Datei verschwindet auch dieser Dialog. Der Rest muss trotzdem zu Ende laufen.
+                        container.scope.launch(Dispatchers.Main) {
                             val gone = container.deleteFiles(files)
                             val text = if (gone.size == files.size) {
                                 context.resources.getQuantityString(

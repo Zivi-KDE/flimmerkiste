@@ -216,7 +216,7 @@ private fun DetailContent(
         item(key = "knoepfe") {
             Actions(view, target, progress, openMatch, onPlay, onWatched)
         }
-        if (selection != null) {
+        if (selection != null && title.files.size > 1) {
             item(key = "auswahl") {
                 SelectionHint(
                     hasWatched = DeleteRules.watched(title.files, progress).isNotEmpty(),

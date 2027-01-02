@@ -51,7 +51,7 @@ pruefe("Folge 1 und 2 sind vom Gerät verschwunden", erste not in jetzt and zwei
 pruefe("Untertitel der gelöschten Folge ist auch weg", not any(f.startswith(erste.rsplit(".", 1)[0]) for f in jetzt))
 pruefe("Alles andere ist unberührt", all(f in jetzt for f in folgen[2:]) and f"{dritte.rsplit('.', 1)[0]}.de.srt" in jetzt and bool(dateien("Talfahrt")))
 pruefe("Nichts im Papierkorb von Android übrig", not adb("shell", "find /sdcard -name '.trashed*'").strip())
-pruefe("Auswahl ist beendet, Folge 3 ist dran", warte("Nächste Folge: S1 F3", 10) and not finde("S1 F1|ausgewählt"))
+pruefe("Auswahl ist beendet, Folge 3 ist dran", warte("Nächste Folge: S1 F3", 10) and not finde("S1 F1|ausgewählt|Tippe an"))
 
 # 4. Weiterschauen und der Rückblick funktionieren ohne die gelöschten Folgen
 adb("shell", "am", "force-stop", PAKET); start(); warte("^Mehr Infos$", 30); bild("l06-start")
