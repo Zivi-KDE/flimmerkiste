@@ -71,12 +71,13 @@ class AudioPrintReader(private val context: Context) {
      * Liefert null, wenn sich der Ton nicht lesen lässt oder [shouldStop] abbricht.
      *
      * @param untilMs so weit wird gelesen, null für die ganze Datei
+     * @param isUrgent die Folge läuft gerade. Sonst liest die App so sparsam wie möglich.
      */
-    fun read(uri: Uri, untilMs: Long?, shouldStop: () -> Boolean): AudioPrint? {
+    fun read(uri: Uri, untilMs: Long?, isUrgent: Boolean = false, shouldStop: () -> Boolean): AudioPrint? {
         val priority = Process.getThreadPriority(Process.myTid())
         return try {
-            // Die Wiedergabe geht vor.
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            // Die Wiedergabe geht vor. Im Hintergrund nutzt Android nur die sparsamen Kerne.
+            Process.setThreadPriority(if (isUrgent) URGENT_PRIORITY else Process.THREAD_PRIORITY_BACKGROUND)
             // Media3 liest dieselben Dateien wie der Player und zählt die Zeit genauso. Android hilft beim Rest.
             read(untilMs, shouldStop) { Media3Samples(context, uri) }
                 ?: if (shouldStop()) null else read(untilMs, shouldStop) { PlatformSamples(context, uri) }
@@ -229,6 +230,9 @@ class AudioPrintReader(private val context: Context) {
 
     private companion object {
         const val WAIT_US = 5_000L
+
+        /** Knapp unter der normalen Priorität und damit auch auf den schnellen Kernen. */
+        const val URGENT_PRIORITY = 4
         const val MAX_IDLE = 1_000
         const val MAX_START_US = 10_000_000L
         const val MIN_GAP_US = 200_000L

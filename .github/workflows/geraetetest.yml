@@ -14,11 +14,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [lauf, ueberspringen]
+        teil: [lauf, ueberspringen, loeschen]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-tags: true
+          fetch-depth: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -29,6 +31,10 @@ jobs:
       - name: Platz schaffen
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/lib/android/sdk/ndk && df -h /
       - run: gradle assembleDebug
+      - name: Vorige Fassung, um das Update zu prüfen
+        if: matrix.teil == 'loeschen'
+        # Diese Fassung durfte den Ordner nur lesen.
+        run: git worktree add /tmp/alt v1.0.15 && gradle -p /tmp/alt assembleDebug && cp /tmp/alt/app/build/outputs/apk/debug/app-debug.apk /tmp/alt.apk
       - name: Testvideos erzeugen
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg imagemagick python3-numpy python3-pil >/dev/null && ${{ matrix.teil == 'lauf' && 'bash geraetetest/videos.sh' || '/usr/bin/python3 geraetetest/serien.py' }} /tmp/Flimmer && find /tmp/Flimmer -type f -size +0
       - name: Testapp für das Mikrofon
@@ -47,7 +53,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 240
           disk-size: 4096M
-          script: adb install app/build/outputs/apk/debug/app-debug.apk && adb shell mkdir -p /sdcard/Movies && adb push /tmp/Flimmer /sdcard/Movies/ && (test ! -e geraetetest/mikrofon/build/outputs/apk/debug/mikrofon-debug.apk || adb install -g geraetetest/mikrofon/build/outputs/apk/debug/mikrofon-debug.apk) && python3 geraetetest/${{ matrix.teil }}.py
+          script: adb install ${{ matrix.teil == 'loeschen' && '/tmp/alt.apk' || 'app/build/outputs/apk/debug/app-debug.apk' }} && adb shell mkdir -p /sdcard/Movies && adb push /tmp/Flimmer /sdcard/Movies/ && (test ! -e geraetetest/mikrofon/build/outputs/apk/debug/mikrofon-debug.apk || adb install -g geraetetest/mikrofon/build/outputs/apk/debug/mikrofon-debug.apk) && python3 geraetetest/${{ matrix.teil }}.py
 
       - name: Bildschirmfotos hochladen
         if: always()

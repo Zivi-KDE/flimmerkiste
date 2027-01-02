@@ -115,6 +115,27 @@ class SkipFinderTest {
     }
 
     @Test
+    fun `findet Rückblick auch wenn nur kurze Stellen aus vielen Szenen passen`() {
+        // Zwischen den Schnipseln redet jemand darüber, dort passt nichts.
+        val parts = listOf(20.0, 62.0, 110.0, 171.0, 205.0).flatMapIndexed { i, at ->
+            listOf(first.cut(at, at + 4.2), sound(60 + i, 9.0))
+        }
+        val a = print(*parts.toTypedArray(), intro, second)
+        val b = print(sound(21, 11.0), intro, first)
+        val found = finder.recap(a, listOf(b), finder.intro(a, b))!!
+        assertEquals(0L, found.startMs)
+        assertTrue("${found.endMs}", found.endMs in 54_000L..67_000L)
+    }
+
+    @Test
+    fun `einzelne wiederkehrende Klänge in neuen Szenen sind kein Rückblick`() {
+        // Zwei kurze Stellen in zwei Minuten neuer Handlung, etwa dieselbe Erkennungsmelodie.
+        val a = print(sound(70, 30.0), first.cut(20.0, 24.5), sound(71, 28.0), first.cut(90.0, 94.5), sound(72, 40.0), intro, second)
+        val b = print(sound(21, 11.0), intro, first)
+        assertNull(finder.recap(a, listOf(b), finder.intro(a, b)))
+    }
+
+    @Test
     fun `Intro allein und einzelne kurze Wiederholung sind kein Rückblick`() {
         val before = print(intro, first)
         val episode = print(sound(30, 15.0), intro, sound(31, 200.0))

@@ -16,6 +16,11 @@ class ProgressRepository(private val store: JsonStore<Map<String, Progress>>) {
         }
     }
 
+    /** Merkt sich vor dem Löschen, welche Folge als Nächste dran ist. */
+    suspend fun beforeDeleting(titles: List<MediaTitle>, deleted: Set<String>) {
+        store.update { all -> all + titles.mapNotNull { DeleteRules.handOver(it, deleted, all) } }
+    }
+
     suspend fun setWatched(files: List<VideoFile>, watched: Boolean) {
         val now = System.currentTimeMillis()
         store.update { all ->

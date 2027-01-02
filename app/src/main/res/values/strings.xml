@@ -15,7 +15,7 @@
 
     <!-- Willkommen -->
     <string name="welcome_title">Willkommen in deiner Flimmerkiste</string>
-    <string name="welcome_text">Wähle die Ordner, in denen deine Filme und Serien liegen. Die App liest nur diese Ordner und verändert nichts darin.</string>
+    <string name="welcome_text">Wähle die Ordner, in denen deine Filme und Serien liegen. Die App liest nur diese Ordner. Gelöscht wird nur, was du selbst löschst.</string>
     <string name="welcome_start">Los geht’s</string>
     <string name="folder_add">Ordner auswählen</string>
     <string name="folder_add_another">Weiteren Ordner auswählen</string>
@@ -70,6 +70,27 @@
     <string name="episode_code_double">S%1$d F%2$d–%3$d</string>
     <string name="episode_heading">%1$s. %2$s</string>
     <string name="episode_plain">Folge %1$s</string>
+    <string name="delete_start">Löschen</string>
+    <string name="delete_select">Zum Löschen auswählen</string>
+    <string name="delete_select_end">Auswahl beenden</string>
+    <string name="delete_select_watched">Gesehene auswählen</string>
+    <string name="delete_select_hint">Tippe an, was vom Handy gelöscht werden soll.</string>
+    <string name="delete_selected">%1$d ausgewählt · %2$s</string>
+    <string name="delete_mark">%1$s zum Löschen auswählen</string>
+    <plurals name="delete_question">
+        <item quantity="one">Datei endgültig löschen?</item>
+        <item quantity="other">%1$d Dateien endgültig löschen?</item>
+    </plurals>
+    <string name="delete_explanation">Dabei werden %1$s frei. Gelöschte Dateien lassen sich nicht wiederherstellen. Was du gesehen hast, bleibt gemerkt.</string>
+    <string name="delete_needs_access">Android braucht dafür einmal deine Erlaubnis. Im nächsten Schritt ist der Ordner „%1$s“ schon geöffnet. Tippe dort unten auf „Diesen Ordner verwenden“.</string>
+    <string name="delete_allow">Erlaubnis geben</string>
+    <string name="delete_now">Endgültig löschen</string>
+    <string name="delete_wrong_folder">Das war ein anderer Ordner. Bitte verwende genau den Ordner, der sich öffnet.</string>
+    <plurals name="delete_done">
+        <item quantity="one">Datei gelöscht, %2$s frei</item>
+        <item quantity="other">%1$d Dateien gelöscht, %2$s frei</item>
+    </plurals>
+    <string name="delete_failed">%1$d von %2$d Dateien ließen sich nicht löschen.</string>
     <string name="title_gone">Dieser Titel ist nicht mehr da. Vielleicht wurde die Datei gelöscht oder die SD-Karte entfernt.</string>
     <string name="runtime_minutes">%1$d Min.</string>
     <string name="runtime_hours">%1$d Std. %2$d Min.</string>

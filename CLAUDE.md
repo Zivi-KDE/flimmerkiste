@@ -14,7 +14,7 @@ ist für die Öffentlichkeit gedacht: Nichts Privates in Code, Tests, Bilder ode
 - Die Signatur-Secrets gibt es nur bei Läufen auf `main`. Workflows nie mit `pull_request_target` starten und Secrets nie in Läufen
   für Pull Requests benutzen.
 
-Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`: `lauf.py` und `ueberspringen.py`) läuft nur auf Knopfdruck unter Actions, dauert
+Der Gerätetest (`.github/workflows/geraetetest.yml`, Skripte in `geraetetest/`: `lauf.py`, `ueberspringen.py` und `loeschen.py`) läuft nur auf Knopfdruck unter Actions, dauert
 etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 
 ## Aufbau (`app/src/main/java/de/zivi/flimmerkiste`)
@@ -28,6 +28,7 @@ etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 | `data/CopyCheck.kt` | Erkennt Dateien, die noch kopiert werden. Reines Kotlin |
 | `data/CatalogBuilder.kt`, `WatchLogic.kt`, `HomeBuilder.kt` | Gruppieren, Weiterschauen, Startseite, Suche. Reines Kotlin |
 | `data/TmdbClient.kt`, `MatchPicker.kt`, `MetadataRepository.kt` | Angaben und Bilder von TMDB |
+| `data/FileDeleter.kt`, `DeleteRules.kt` | Dateien endgültig löschen und die Regeln dafür. `DeleteRules` ist reines Kotlin |
 | `data/FetchRules.kt` | Wann bei TMDB nachgeladen wird. Reines Kotlin |
 | `data/FrameStore.kt` | Standbilder und Dauer aus der Videodatei über `MediaMetadataRetriever` |
 | `player/` | `PlayerSession` steuert den ExoPlayer, `PlayerScreen` zeigt die Bedienung |
@@ -52,6 +53,8 @@ etwa 35 bis 45 Minuten und benutzt selbst erzeugte Testvideos.
 | `skip/AudioPrint.kt`, `SkipFinder.kt` | Tonabdruck und Vergleich zweier Folgen. Reines Kotlin |
 | `skip/PictureCredits.kt` | Abspann am Bild erkennen. Reines Kotlin |
 | `skip/AudioPrintReader.kt`, `AudioPrintFiles.kt` | Ton einer Datei lesen, Abdrücke im Cache ablegen |
+| `skip/SkipPlan.kt` | Welche Folgen wann untersucht werden und wie lange ein Ergebnis gilt. Reines Kotlin |
+| `skip/SkipJobService.kt` | Untersucht am Ladegerät alle Serien |
 | `skip/SkipRepository.kt` | Reihenfolge der Suche, Marken von Hand |
 | `ui/` | Bildschirme in Compose. `Navigation.kt` hält einen einfachen Stapel von Routen |
 
@@ -97,8 +100,16 @@ Der Datenfluss geht in eine Richtung: Dateien im internen Speicher, dann `StateF
 - Beim Überspringen gilt: von Hand vor Kapitel vor Ton vor Bild. Im Zweifel kein Knopf: Wer zu weit springt, verpasst etwas.
   Deshalb enden gefundene Stellen absichtlich etwas zu früh.
 - Wer `AudioPrinter` ändert, erhöht `AudioPrintFiles.VERSION`. Alte und neue Abdrücke passen nicht zueinander.
-- Der Vergleich läuft mit niedriger Priorität und nie zweimal zugleich. Der Rückblick beginnt sofort, deshalb wird schon während der
-  vorigen Folge vorgearbeitet.
+- Der Vergleich läuft nie zweimal zugleich und im Voraus mit niedriger Priorität, nur für die laufende Folge etwas schneller. Der
+  Rückblick beginnt sofort, deshalb arbeitet die App voraus: beim Schauen, beim Öffnen der App und am Ladegerät. Sucht ein Player,
+  macht die Vorarbeit Platz (`SkipRepository.searching`).
+- Wer die Erkennung verbessert, erhöht `SkipPlan.VERSION`. Sonst bleiben die dauerhaft gespeicherten alten Ergebnisse.
+- Gelöschte Folgen behalten ihren Tonabdruck (`SoundTrace`), ihr Ergebnis und ihren Fortschritt. So klappen Rückblick und
+  Weiterschauen auch danach.
+- Gelöscht wird nur nach einer Rückfrage und nur, was angehakt ist. Als gelöscht gilt eine Datei erst, wenn Android sie nicht mehr
+  kennt. Fehlt die Karte, ist nichts gelöscht.
+- Ältere Fassungen durften Ordner nur lesen. Vor dem ersten Löschen holt `DeleteDialog` deshalb das Schreibrecht für genau diesen
+  Ordner nach.
 - Nach einer Aufnahme geht es nur weiter, wenn die App selbst angehalten hat (`RecordingPause`). Anrufe regelt der Audiofokus.
 - Die technischen Angaben im Player enthalten nie Dateiname, Pfad, Titel oder Spurnamen und werden nicht gesendet.
 - Die Startseite zeigt nur Weiterschauen, Serien und Filme. Genres werden nirgends angezeigt und nicht gespeichert.

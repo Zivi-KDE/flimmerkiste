@@ -43,6 +43,13 @@ class FrameStore(private val context: Context) {
         if (target.length() > 0L) target.also { ready[key] = it } else null
     }
 
+    /** Räumt das Standbild einer gelöschten Datei weg. */
+    suspend fun forget(file: VideoFile) = withContext(Dispatchers.IO) {
+        ready.remove(file.progressKey)
+        File(directory, fileName(file.progressKey)).delete()
+        Unit
+    }
+
     private fun create(file: VideoFile, target: File): Boolean {
         val frame = VideoProbe.frame(context, Uri.parse(file.uri), MAX_SIZE) ?: return false
         val temporary = File(directory, target.name + ".neu")

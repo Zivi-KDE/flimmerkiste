@@ -1,5 +1,7 @@
 package de.zivi.flimmerkiste.ui
 
+import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +55,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.zivi.flimmerkiste.AppContainer
 import de.zivi.flimmerkiste.R
+import de.zivi.flimmerkiste.data.DeleteRules
 import de.zivi.flimmerkiste.data.Episode
 import de.zivi.flimmerkiste.data.Progress
 import de.zivi.flimmerkiste.data.TitleKind
@@ -78,6 +85,15 @@ fun DetailScreen(
     val entries by container.progress.entries.collectAsState()
     val view = remember(views, titleId) { views?.firstOrNull { it.id == titleId } }
     val progress = entries
+    /** null, solange nichts zum Löschen ausgesucht wird. */
+    var selection by rememberSaveable(titleId, stateSaver = SelectionSaver) { mutableStateOf<Set<String>?>(null) }
+    var isAsking by rememberSaveable(titleId) { mutableStateOf(false) }
+    val chosen = remember(view, selection) { DeleteRules.chosen(view?.title?.files.orEmpty(), selection.orEmpty()) }
+    val endSelection = {
+        selection = null
+        isAsking = false
+    }
+    BackHandler(enabled = selection != null, onBack = endSelection)
 
     Box(Modifier.fillMaxSize()) {
         when {
@@ -91,6 +107,8 @@ fun DetailScreen(
                 onWatched = { files, watched ->
                     container.scope.launch { container.progress.setWatched(files, watched) }
                 },
+                selection = selection,
+                onSelection = { selection = it },
             )
         }
         Box(
@@ -100,10 +118,79 @@ fun DetailScreen(
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.45f)),
         ) {
-            SymbolButton(R.drawable.ic_back, R.string.back, onBack)
+            SymbolButton(R.drawable.ic_back, R.string.back, if (selection == null) onBack else endSelection)
+        }
+        if (view != null && progress != null) {
+            DeleteCorner(
+                isSelecting = selection != null,
+                chosen = chosen,
+                onStart = {
+                    val files = view.title.files
+                    // Bei nur einer Datei gibt es nichts auszusuchen.
+                    selection = if (files.size == 1) setOf(files.first().id) else emptySet()
+                    isAsking = files.size == 1
+                },
+                onEnd = endSelection,
+                onDelete = { isAsking = true },
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp),
+            )
+            if (isAsking && chosen.isNotEmpty()) {
+                DeleteDialog(
+                    container = container,
+                    files = chosen,
+                    names = deleteNames(view, chosen),
+                    onClose = { if (view.title.files.size == 1) endSelection() else isAsking = false },
+                    onDeleted = { gone ->
+                        endSelection()
+                        if (gone.size == view.title.files.size) onBack()
+                    },
+                )
+            }
         }
     }
 }
+
+/** Oben rechts: erst der Papierkorb, beim Auswählen dann die Größe und der Knopf zum Löschen. */
+@Composable
+private fun DeleteCorner(
+    isSelecting: Boolean,
+    chosen: List<VideoFile>,
+    onStart: () -> Unit,
+    onEnd: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shade = modifier.clip(CircleShape).background(Color.Black.copy(alpha = if (isSelecting) 0.75f else 0.45f))
+    if (!isSelecting) {
+        Box(shade) { SymbolButton(R.drawable.ic_delete, R.string.delete_select, onStart) }
+        return
+    }
+    val size = Formatter.formatFileSize(LocalContext.current, DeleteRules.totalSize(chosen))
+    Row(shade.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (chosen.isNotEmpty()) {
+            Text(stringResource(R.string.delete_selected, chosen.size, size), style = MaterialTheme.typography.bodyMedium)
+            TextButton(
+                onClick = onDelete,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.delete_start)) }
+        }
+        SymbolButton(R.drawable.ic_close, R.string.delete_select_end, onEnd)
+    }
+}
+
+@Composable
+private fun deleteNames(view: TitleView, files: List<VideoFile>): String {
+    val resources = LocalContext.current.resources
+    if (view.kind != TitleKind.SERIES) return if (view.title.files.size == 1) view.name else files.joinToString("\n") { it.name }
+    val ids = files.mapTo(HashSet()) { it.id }
+    return view.name + ": " + view.title.episodes.filter { it.file.id in ids }.joinToString(", ") { episodeCode(resources, it) }
+}
+
+private val SelectionSaver = Saver<Set<String>?, ArrayList<String>>(
+    // Das erste Feld hält fest, ob überhaupt ausgewählt wird. Eine leere Auswahl ist etwas anderes als keine.
+    save = { ids -> ArrayList(listOf(if (ids == null) "nein" else "ja") + ids.orEmpty()) },
+    restore = { saved -> if (saved.firstOrNull() == "ja") saved.drop(1).toSet() else null },
+)
 
 @Composable
 private fun DetailContent(
@@ -112,6 +199,8 @@ private fun DetailContent(
     openMatch: () -> Unit,
     onPlay: (VideoFile, Boolean) -> Unit,
     onWatched: (List<VideoFile>, Boolean) -> Unit,
+    selection: Set<String>?,
+    onSelection: (Set<String>) -> Unit,
 ) {
     val title = view.title
     val target = remember(title, progress) { WatchLogic.playTarget(title, progress) }
@@ -126,6 +215,14 @@ private fun DetailContent(
         item(key = "kopf") { Header(view) }
         item(key = "knoepfe") {
             Actions(view, target, progress, openMatch, onPlay, onWatched)
+        }
+        if (selection != null) {
+            item(key = "auswahl") {
+                SelectionHint(
+                    hasWatched = DeleteRules.watched(title.files, progress).isNotEmpty(),
+                    onSelectWatched = { onSelection(selection + DeleteRules.watched(title.files, progress)) },
+                )
+            }
         }
         if (view.kind == TitleKind.SERIES) {
             item(key = "staffeln") {
@@ -144,6 +241,8 @@ private fun DetailContent(
                     progress = progress[episode.file.progressKey],
                     onPlay = { onPlay(episode.file, false) },
                     onWatched = { watched -> onWatched(listOf(episode.file), watched) },
+                    isSelected = selection?.contains(episode.file.id),
+                    onSelect = { onSelection(DeleteRules.toggle(selection.orEmpty(), episode.file.id)) },
                 )
             }
         } else if (title.movieFiles.size > 1) {
@@ -154,7 +253,25 @@ private fun DetailContent(
                 )
             }
             items(title.movieFiles, key = { it.id }) { file ->
-                FileRow(file, progress[file.progressKey], onPlay = { onPlay(file, false) })
+                FileRow(
+                    file = file,
+                    progress = progress[file.progressKey],
+                    onPlay = { onPlay(file, false) },
+                    isSelected = selection?.contains(file.id),
+                    onSelect = { onSelection(DeleteRules.toggle(selection.orEmpty(), file.id)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionHint(hasWatched: Boolean, onSelectWatched: () -> Unit) {
+    Column(Modifier.padding(start = screenPadding(), end = screenPadding(), top = 12.dp)) {
+        Text(stringResource(R.string.delete_select_hint), color = MaterialTheme.colorScheme.primary)
+        if (hasWatched) {
+            OutlinedButton(onClick = onSelectWatched, modifier = Modifier.padding(top = 8.dp)) {
+                Text(stringResource(R.string.delete_select_watched))
             }
         }
     }
@@ -317,6 +434,9 @@ private fun EpisodeRow(
     progress: Progress?,
     onPlay: () -> Unit,
     onWatched: (Boolean) -> Unit,
+    /** null, solange nicht ausgewählt wird. */
+    isSelected: Boolean?,
+    onSelect: () -> Unit,
 ) {
     val resources = LocalContext.current.resources
     val info = view.episodeInfo(episode)
@@ -337,7 +457,7 @@ private fun EpisodeRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = stringResource(R.string.play), onClick = onPlay)
+            .rowClick(isSelected, onPlay, onSelect)
             .padding(start = screenPadding(), top = 10.dp, bottom = 10.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -376,26 +496,58 @@ private fun EpisodeRow(
                 )
             }
         }
-        IconButton(onClick = { onWatched(!isWatched) }) {
-            Icon(
-                painterResource(if (isWatched) R.drawable.ic_check else R.drawable.ic_circle),
-                contentDescription = watchedLabel,
-                tint = if (isWatched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (isSelected != null) {
+            SelectionBox(isSelected, code, onSelect)
+        } else {
+            IconButton(onClick = { onWatched(!isWatched) }) {
+                Icon(
+                    painterResource(if (isWatched) R.drawable.ic_check else R.drawable.ic_circle),
+                    contentDescription = watchedLabel,
+                    tint = if (isWatched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun FileRow(file: VideoFile, progress: Progress?, onPlay: () -> Unit) {
-    Column(
+private fun FileRow(
+    file: VideoFile,
+    progress: Progress?,
+    onPlay: () -> Unit,
+    isSelected: Boolean?,
+    onSelect: () -> Unit,
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = stringResource(R.string.play), onClick = onPlay)
+            .rowClick(isSelected, onPlay, onSelect)
             .padding(horizontal = screenPadding(), vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(file.name, style = MaterialTheme.typography.bodyMedium)
-        progress?.fraction?.let { ProgressLine(it, Modifier.widthIn(max = 420.dp)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(file.name, style = MaterialTheme.typography.bodyMedium)
+            progress?.fraction?.let { ProgressLine(it, Modifier.widthIn(max = 420.dp)) }
+        }
+        if (isSelected != null) SelectionBox(isSelected, file.name, onSelect)
     }
+}
+
+/** Beim Auswählen hakt ein Tippen die Zeile an, sonst startet es die Wiedergabe. */
+@Composable
+private fun Modifier.rowClick(isSelected: Boolean?, onPlay: () -> Unit, onSelect: () -> Unit): Modifier =
+    if (isSelected != null) {
+        clickable(onClick = onSelect)
+    } else {
+        clickable(onClickLabel = stringResource(R.string.play), onClick = onPlay)
+    }
+
+@Composable
+private fun SelectionBox(isSelected: Boolean, name: String, onSelect: () -> Unit) {
+    val label = stringResource(R.string.delete_mark, name)
+    Checkbox(
+        checked = isSelected,
+        onCheckedChange = { onSelect() },
+        modifier = Modifier.semantics { contentDescription = label },
+    )
 }

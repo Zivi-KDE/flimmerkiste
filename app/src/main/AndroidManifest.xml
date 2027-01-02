@@ -32,5 +32,10 @@
             android:screenOrientation="sensorLandscape"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Flimmerkiste.Player" />
+
+        <service
+            android:name=".skip.SkipJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

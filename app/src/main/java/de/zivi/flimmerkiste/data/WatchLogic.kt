@@ -82,7 +82,7 @@ object WatchLogic {
             )
             ?.value ?: return null
         val state = progress.getValue(latest.file.progressKey)
-        if (state.isStarted) return Target(latest.file, latest)
+        if (state.isStarted || (state.upNext && !state.watched)) return Target(latest.file, latest)
         return following(title, latest.file)
             .firstOrNull { progress[it.file.progressKey]?.watched != true }
             ?.let { Target(it.file, it) }

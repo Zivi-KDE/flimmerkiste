@@ -87,6 +87,22 @@ class LibraryRepository(
         return job
     }
 
+    /** Nimmt gelöschte Dateien sofort aus der Liste und sieht danach im Ordner nach. */
+    suspend fun forget(files: Collection<VideoFile>) {
+        val ids = files.mapTo(HashSet()) { it.id }
+        stopScan()
+        scanMutex.withLock {
+            store.update { current -> current.copy(files = current.files.filter { it.id !in ids }) }
+        }
+        rescan()
+    }
+
+    @Synchronized
+    private fun stopScan() {
+        scanJob?.cancel()
+        followUpJob?.cancel()
+    }
+
     /** Liest neu ein, wenn das letzte Mal länger als eine Minute her ist und gerade nichts läuft. */
     @Synchronized
     fun onForeground() {

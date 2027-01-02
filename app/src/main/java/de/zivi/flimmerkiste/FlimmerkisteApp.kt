@@ -7,6 +7,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.request.crossfade
+import de.zivi.flimmerkiste.skip.SkipJobService
 import java.io.File
 import okio.Path.Companion.toOkioPath
 
@@ -17,6 +18,7 @@ class FlimmerkisteApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        SkipJobService.schedule(this)
     }
 
     /** Bilder liegen im internen Speicher statt im Cache, damit sie auch ohne Internet erhalten bleiben. */

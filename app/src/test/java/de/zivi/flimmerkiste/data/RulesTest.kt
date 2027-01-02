@@ -266,3 +266,52 @@ class ShortenedMatchTest {
         assertNull(pick("Nebel - Der lange Anfang", 2011, hit(1, "Nebel", 1999)))
     }
 }
+
+class DeleteRulesTest {
+    private val names = (1..5).map { "Winterlicht S01E0$it.mkv" }
+    private val series = title(*names.toTypedArray())
+    private val seen = Progress(watched = true, updatedAt = 50)
+    private val files = series.episodes.map { it.file }
+    private fun ids(vararg places: Int) = places.map { files[it - 1].id }.toSet()
+
+    @Test
+    fun watchedFilesAndSize() {
+        val progress = mapOf(files[0].progressKey to seen, files[2].progressKey to seen, files[3].progressKey to Progress(9, 90))
+        assertEquals(ids(1, 3), DeleteRules.watched(files, progress))
+        assertEquals(2000L, DeleteRules.totalSize(DeleteRules.chosen(files, ids(1, 3) + "weg")))
+        assertEquals(ids(1), DeleteRules.toggle(ids(1, 3), files[2].id))
+    }
+
+    @Test
+    fun accessIsAskedOncePerFolder() {
+        val other = files[1].copy(tree = "content://karte")
+        assertEquals(listOf("content://karte"), DeleteRules.missingAccess(listOf(files[0], other, other)) { it == "content://test" })
+    }
+
+    @Test
+    fun startedEpisodeStaysAfterDeletingTheOnesBefore() {
+        val progress = files.take(3).associate { it.progressKey to seen } + (files[3].progressKey to Progress(900, 9000, updatedAt = 60))
+        assertNull(DeleteRules.handOver(series, ids(1, 2, 3), progress))
+        val rest = title(names[3], names[4])
+        assertEquals(files[3].id, WatchLogic.continueTarget(rest, progress)?.file?.id)
+    }
+
+    @Test
+    fun nextEpisodeStaysInContinueRowWhenAllWatchedOnesAreDeleted() {
+        val progress = files.take(3).associate { it.progressKey to seen }
+        val rest = title(names[3], names[4])
+        assertNull(WatchLogic.continueTarget(rest, progress))
+        val entry = DeleteRules.handOver(series, ids(1, 2, 3), progress)!!
+        val after = progress + entry
+        assertEquals(files[3].id, WatchLogic.continueTarget(rest, after)?.file?.id)
+        assertEquals(50L, WatchLogic.lastActivity(rest, after))
+        assertFalse(after.getValue(files[3].progressKey).isStarted)
+        // Nach dem Ansehen geht es ganz normal weiter.
+        val done = after + (files[3].progressKey to Progress(watched = true, updatedAt = 70))
+        assertEquals(files[4].id, WatchLogic.continueTarget(rest, done)?.file?.id)
+    }
+
+    @Test
+    fun nothingToHandOverWhenTheNextOneIsDeletedToo() =
+        assertNull(DeleteRules.handOver(series, ids(4), files.take(3).associate { it.progressKey to seen }))
+}

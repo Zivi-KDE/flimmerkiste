@@ -50,6 +50,8 @@ data class Progress(
     val durationMs: Long = 0,
     val watched: Boolean = false,
     val updatedAt: Long = 0,
+    /** Diese Folge ist als Nächste dran, obwohl die vorige gelöscht wurde. */
+    val upNext: Boolean = false,
 ) {
     val isStarted: Boolean get() = positionMs > 0
 

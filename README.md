@@ -24,7 +24,8 @@ zeigt sie mit Titelbildern an und merkt sich, wo du aufgehört hast. Sie läuft 
 - Erkennt Titel, Jahr, Staffel und Folge aus den Dateinamen
 - Setzt Filme und Folgen an der alten Stelle fort und bietet die nächste Folge an
 - Spielt unter anderem MKV, MP4, WebM und MPEG-TS, auch Dateien ohne Verzeichnis zum Springen
-- Überspringt Intro, Rückblick und Abspann auf Knopfdruck oder auf Wunsch von selbst
+- Überspringt Intro, Rückblick und Abspann auf Knopfdruck oder auf Wunsch von selbst. Die nächsten Folgen untersucht die App im Voraus
+- Löscht gesehene Folgen und Filme nach einer Rückfrage endgültig vom Handy, ohne Umweg über den Dateimanager
 - Spielt im kleinen Fenster weiter, wenn du die App verlässt (in den Einstellungen abschaltbar)
 - Hält an, solange eine andere App das Mikrofon benutzt, etwa für Spracheingabe, Sprachnachricht oder Videoaufnahme
 - Tonspuren und Untertitel zum Umschalten, auch aus `.srt`-Dateien

@@ -122,8 +122,11 @@ class SkipFinder(private val shouldStop: () -> Boolean = { false }) {
     /** Eine einzelne kurze Übereinstimmung ist meist nur dieselbe Musik. Zwei verschiedene sind ein Zusammenschnitt. */
     private fun isRecap(group: Group): Boolean {
         val length = group.end - group.start
-        if (length < frames(MIN_RECAP_MS) || group.covered < length * MIN_COVERED) return false
         val places = group.offsets.sorted()
+        // Über vielen Rückblicken liegt neue Musik oder eine Stimme. Dann passen nur einzelne Schnipsel, dafür aus vielen Szenen.
+        val scenes = places.zipWithNext().count { (a, b) -> b - a > SCENE_FRAMES } + 1
+        val needed = if (scenes >= MANY_SCENES) MIN_COVERED_MANY else MIN_COVERED
+        if (length < frames(MIN_RECAP_MS) || group.covered < length * needed) return false
         val isMixed = places.last() - places.first() > EDGE_FRAMES
         return isMixed || group.covered >= frames(MIN_SINGLE_MS)
     }
@@ -218,6 +221,11 @@ class SkipFinder(private val shouldStop: () -> Boolean = { false }) {
         private const val MIN_RECAP_MS = 12_000L
         private const val MIN_SINGLE_MS = 15_000L
         private const val MIN_COVERED = 0.35
+        private const val MIN_COVERED_MANY = 0.22
+        private const val MANY_SCENES = 4
+
+        /** Ab rund vier Sekunden Abstand stammt ein Schnipsel aus einer anderen Szene. */
+        private const val SCENE_FRAMES = 31
         private const val RECAP_GAP_MS = 14_000L
 
         /** Beginnt die erste bekannte Stelle so früh, gehört auch „Was bisher geschah“ davor dazu. */
